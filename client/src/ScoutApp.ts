@@ -582,13 +582,7 @@ const ScoutAppBase = ScoutDef.make({
                 h.div.class("flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#575049]").children(
                   h.span.class("rounded-md border border-[#ded5c7] bg-white px-2.5 py-1.5").children(
                     `Host: ${model.mountedHosts.join(", ") || "mounting"}`
-                  ),
-                  h.a
-                    .attr("href", "/brand/")
-                    .class(
-                      "rounded-md border border-[#ded5c7] bg-white px-2.5 py-1.5 text-[#1a1614] transition hover:border-[#ea580c] hover:text-[#c2410c]"
-                    )
-                    .children("Brand")
+                  )
                 )
               )
           ),

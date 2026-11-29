@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process"
 import { mkdirSync, writeFileSync } from "node:fs"
 import path from "node:path"
-import pkg from "/Users/jcoeyman/cloudflare/do/node_modules/playwright/index.js"
 
-const { chromium } = pkg
+const pwMod = await import(process.env.SCOUT_PLAYWRIGHT_PATH ?? "playwright")
+const { chromium } = pwMod.default ?? pwMod
 const ROOT = path.resolve(import.meta.dirname, "..")
 const URL = "http://127.0.0.1:5211/"
 

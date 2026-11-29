@@ -1,0 +1,24 @@
+# scout
+
+> Preview-only WebMCP diagnostics so coding agents inspect live preview URLs without booting local dev.
+
+- Live demo: https://scout.customer0.dev/
+- Source: https://github.com/acoyfellow/scout
+- License: MIT
+
+## Tools registered by mountScoutDiagnostics()
+
+Mounted on `document.modelContext`, `navigator.modelContext`, and `window.__SCOUT__` only on preview hosts (`localhost`, `127.0.0.1`, `*.pages.dev`, `*.workers.dev`, `pr-*`, `preview.*`, or `?scout=1`). Secret-shaped keys (`token`, `secret`, `cookie`, `password`, `auth`, `apiKey`, `session`) are recursively replaced with `[REDACTED]`.
+
+1. `diag_health` — console errors, unhandled rejections, failed `fetch` traces, and overflow measurements.
+2. `diag_state` — redacted live frontend state snapshot.
+3. `diag_invariants` — custom app assertions plus built-in `zero_failed_fetches` and `no_horizontal_overflow`.
+4. `diag_action` — app-registered safe diagnostic actions.
+5. `diag_repro_ticket` — deterministic Markdown bug report with failing invariants and traces.
+
+## Measured Chromium A/B
+
+Against the live checkout preview with 3 seeded bugs (silent `$24.50` vs `$49.00` charge payload mismatch, swallowed HTTP 500 on `/api/catalog?tag=pro&fail=1`, and horizontal overflow inside `#preview-frame`):
+
+- Playwright DOM / visual check: 1,517 ms, 6 steps, 0/3 bugs caught.
+- Scout WebMCP diagnostics: 247 ms, 5 calls, 3/3 bugs caught, secret redaction verified.

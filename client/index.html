@@ -3,19 +3,59 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>scout — WebMCP diagnostics on preview URLs</title>
+    <title>scout — Preview-only WebMCP diagnostics for coding agents</title>
+    <meta
+      name="description"
+      content="Register 5 preview-only WebMCP diagnostic tools on your frontend. Let coding agents inspect live preview URLs, catch silent state mismatches, swallowed HTTP 500s, and layout overflow without booting local dev."
+    />
+    <meta name="theme-color" content="#faf7f2" />
+    <link rel="canonical" href="https://scout.customer0.dev/" />
     <link rel="icon" href="/brand/scout-favicon.svg" type="image/svg+xml" />
-    <meta property="og:title" content="scout — WebMCP diagnostics on preview URLs" />
-    <meta property="og:description" content="Register 5 preview-only WebMCP diagnostic tools on your frontend. Catch silent state bugs, swallowed HTTP 500s, and layout overflow without booting local dev." />
-    <meta property="og:image" content="/brand/scout-og.svg" />
+    <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="scout" />
+    <meta property="og:url" content="https://scout.customer0.dev/" />
+    <meta property="og:title" content="scout — Inspect preview deploys without booting local dev" />
+    <meta
+      property="og:description"
+      content="5 preview-only WebMCP diagnostic tools. Measured Chromium A/B: 3/3 seeded bugs caught in 247 ms vs 0/3 in 1,517 ms with DOM/visual checks."
+    />
+    <meta property="og:image" content="https://scout.customer0.dev/brand/scout-og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="scout preview WebMCP diagnostics benchmark card" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="scout — Inspect preview deploys without booting local dev" />
+    <meta
+      name="twitter:description"
+      content="5 preview-only WebMCP diagnostic tools. Catch silent billing mismatches, swallowed HTTP 500s, and layout overflow in 247 ms."
+    />
+    <meta name="twitter:image" content="https://scout.customer0.dev/brand/scout-og.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "scout",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Web",
+        "url": "https://scout.customer0.dev/",
+        "codeRepository": "https://github.com/acoyfellow/scout",
+        "description": "Preview-only WebMCP diagnostics library so coding agents inspect live preview URLs without booting local dev.",
+        "license": "https://opensource.org/licenses/MIT"
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,400..700&family=Google+Sans+Mono:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,300..700&family=Google+Sans+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#faf7f2] text-[#1a1614] antialiased">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
