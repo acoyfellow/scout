@@ -3,15 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Preview-only WebMCP diagnostics so coding agents inspect live preview URLs without booting local dev.",
+  "description": "Autonomous WebMCP state-graph fuzzer, fault injector, counterexample shrinker, and main-vs-PR differential oracle for preview deploys.",
   "license": "MIT",
+  "bin": {
+    "scout": "./bin/scout.mjs"
+  },
   "scripts": {
     "dev": "vite --config client/vite.config.ts --host 127.0.0.1 --port 5211",
     "build": "node scripts/build-brand.mjs && vite build --config client/vite.config.ts",
     "build:brand": "node scripts/build-brand.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "bench": "node bench/ab.mjs"
+    "hunt": "node bin/scout.mjs hunt",
+    "diff": "node bin/scout.mjs diff"
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@dec1ca9",

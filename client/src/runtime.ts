@@ -2,128 +2,376 @@ import { Command, Subscription, UiSchema } from "@effect/ui"
 import { Effect, Queue, Schema, Stream } from "effect"
 import {
   mountScoutDiagnostics,
-  type ScoutHandle,
-  type ScoutInvariantResult,
-  type ScoutToolCallLog
+  type ScoutHandle
 } from "../../packages/scout/src/index"
+import {
+  defaultHuntPlan,
+  runCoverageHunt,
+  runDifferentialOracle,
+  type DifferentialReport,
+  type GraphEdge,
+  type GraphNode,
+  type HuntReport,
+  type ShrunkFinding
+} from "../../packages/scout/src/hunter"
 
-export const CatalogItem = Schema.Struct({
+export type FilterTag = "all" | "pro" | "security"
+export type BillingCycle = "monthly" | "annual"
+export type WorkbenchTab = "hunter" | "diff"
+
+export type CatalogItem = {
+  readonly id: string
+  readonly name: string
+  readonly tag: Exclude<FilterTag, "all">
+  readonly priceCents: number
+}
+
+export const INITIAL_CATALOG: readonly CatalogItem[] = [
+  { id: "edge-logs", name: "Edge Log Push", tag: "pro", priceCents: 1500 },
+  { id: "audit-trail", name: "Audit Trail", tag: "security", priceCents: 2000 },
+  { id: "sso-saml", name: "SAML SSO", tag: "security", priceCents: 2500 },
+  { id: "priority-builds", name: "Priority Build Queue", tag: "pro", priceCents: 1900 }
+]
+
+const CatalogItemSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  tag: Schema.String,
+  tag: Schema.Literals(["pro", "security"]),
   priceCents: Schema.Number
 })
-export type CatalogItem = typeof CatalogItem.Type
 
-export const FilterTag = Schema.Literals(["all", "pro", "security"])
-export type FilterTag = typeof FilterTag.Type
+const GraphNodeSchema = Schema.Struct({
+  hash: Schema.String,
+  index: Schema.Number,
+  failingIds: Schema.Array(Schema.String),
+  summary: Schema.String
+})
 
-export const InvariantView = Schema.Struct({
-  id: Schema.String,
+const GraphEdgeSchema = Schema.Struct({
+  from: Schema.String,
+  to: Schema.String,
+  label: Schema.String,
+  isFault: Schema.Boolean,
+  triggeredFailure: Schema.Boolean
+})
+
+const FindingSchema = Schema.Struct({
+  fingerprint: Schema.String,
+  invariantId: Schema.String,
   title: Schema.String,
-  severity: Schema.Literals(["critical", "high", "medium", "low"]),
-  ok: Schema.Boolean,
+  severity: Schema.String,
+  detail: Schema.String,
   expected: Schema.String,
   actual: Schema.String,
-  detail: Schema.String
+  rawStepCount: Schema.Number,
+  shrunkStepCount: Schema.Number,
+  shrinkAttempts: Schema.Number,
+  minimalStepLabels: Schema.Array(Schema.String),
+  stateHash: Schema.String,
+  markdown: Schema.String
 })
-export type InvariantView = typeof InvariantView.Type
 
-export const TraceEntry = Schema.Struct({
-  id: Schema.Number,
-  tool: Schema.String,
-  inputJson: Schema.String,
-  outputJson: Schema.String,
-  durationMs: Schema.Number,
-  ok: Schema.Boolean
+const DiffRowSchema = Schema.Struct({
+  stepIndex: Schema.Number,
+  label: Schema.String,
+  baselineHash: Schema.String,
+  candidateHash: Schema.String,
+  matched: Schema.Boolean,
+  diffSummary: Schema.String,
+  diffsJson: Schema.String
 })
-export type TraceEntry = typeof TraceEntry.Type
 
 export const ScoutModel = Schema.Struct({
+  activeTab: Schema.Literals(["hunter", "diff"]),
   bugSilentPayload: Schema.Boolean,
-  bugApi500: Schema.Boolean,
-  bugOverflow: Schema.Boolean,
+  bugStaleRace: Schema.Boolean,
+  bugSwallowed500: Schema.Boolean,
+  bugDoubleSubmit: Schema.Boolean,
+  billingCycle: Schema.Literals(["monthly", "annual"]),
   promoInput: Schema.String,
   appliedCoupon: Schema.NullOr(Schema.String),
   basePriceCents: Schema.Number,
   uiTotalCents: Schema.Number,
   payloadChargeCents: Schema.Number,
-  selectedTag: FilterTag,
-  catalogItems: Schema.Array(CatalogItem),
+  selectedTag: Schema.Literals(["all", "pro", "security"]),
+  renderedTag: Schema.Literals(["all", "pro", "security"]),
+  catalogItems: Schema.Array(CatalogItemSchema),
   catalogLoading: Schema.Boolean,
-  scoutRunning: Schema.Boolean,
-  sweepMs: Schema.NullOr(Schema.Number),
-  invariants: Schema.Array(InvariantView),
-  traces: Schema.Array(TraceEntry),
-  selectedTraceId: Schema.NullOr(Schema.Number),
-  ticketMarkdown: Schema.String,
+  catalogError: Schema.NullOr(Schema.String),
+  submittedOrderCount: Schema.Number,
+  isRunningHunt: Schema.Boolean,
+  huntDurationMs: Schema.NullOr(Schema.Number),
+  stepsExecuted: Schema.Number,
+  faultsInjected: Schema.Number,
+  uniqueStates: Schema.Number,
+  graphNodes: Schema.Array(GraphNodeSchema),
+  graphEdges: Schema.Array(GraphEdgeSchema),
+  findings: Schema.Array(FindingSchema),
+  selectedFindingFp: Schema.NullOr(Schema.String),
+  isRunningDiff: Schema.Boolean,
+  diffDurationMs: Schema.NullOr(Schema.Number),
+  diffRows: Schema.Array(DiffRowSchema),
+  diffFirstStep: Schema.NullOr(Schema.Number),
+  diffRawSteps: Schema.Number,
+  diffShrunkLabels: Schema.Array(Schema.String),
+  diffSelectedStep: Schema.NullOr(Schema.Number),
   copiedKey: Schema.NullOr(Schema.String),
   mountedHosts: Schema.Array(Schema.String)
 })
-export type ScoutModel = typeof ScoutModel.Type
 
-export const INITIAL_MODEL: ScoutModel = {
-  bugSilentPayload: true,
-  bugApi500: true,
-  bugOverflow: true,
-  promoInput: "SAVE50",
-  appliedCoupon: null,
-  basePriceCents: 4900,
-  uiTotalCents: 4900,
-  payloadChargeCents: 4900,
-  selectedTag: "all",
-  catalogItems: [],
-  catalogLoading: false,
-  scoutRunning: false,
-  sweepMs: null,
-  invariants: [],
-  traces: [],
-  selectedTraceId: null,
-  ticketMarkdown: "",
-  copiedKey: null,
-  mountedHosts: []
+export type ScoutModelType = typeof ScoutModel.Type
+
+const isCleanMode = (): boolean =>
+  typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode") === "clean"
+
+export const initialModel = (): ScoutModelType => {
+  const clean = isCleanMode()
+  return {
+    activeTab: "hunter",
+    bugSilentPayload: !clean,
+    bugStaleRace: !clean,
+    bugSwallowed500: !clean,
+    bugDoubleSubmit: !clean,
+    billingCycle: "monthly",
+    promoInput: "SAVE50",
+    appliedCoupon: null,
+    basePriceCents: 4900,
+    uiTotalCents: 4900,
+    payloadChargeCents: 4900,
+    selectedTag: "all",
+    renderedTag: "all",
+    catalogItems: [...INITIAL_CATALOG],
+    catalogLoading: false,
+    catalogError: null,
+    submittedOrderCount: 0,
+    isRunningHunt: false,
+    huntDurationMs: null,
+    stepsExecuted: 0,
+    faultsInjected: 0,
+    uniqueStates: 0,
+    graphNodes: [],
+    graphEdges: [],
+    findings: [],
+    selectedFindingFp: null,
+    isRunningDiff: false,
+    diffDurationMs: null,
+    diffRows: [],
+    diffFirstStep: null,
+    diffRawSteps: 0,
+    diffShrunkLabels: [],
+    diffSelectedStep: null,
+    copiedKey: null,
+    mountedHosts: []
+  }
 }
 
 export const ScoutMessage = UiSchema.TaggedEnum({
   InitializedHosts: { hosts: Schema.Array(Schema.String) },
-  ToggledBug: { bug: Schema.Literals(["silentPayload", "api500", "overflow"]) },
+  SwitchedTab: { tab: Schema.Literals(["hunter", "diff"]) },
+  ToggledBug: { bug: Schema.Literals(["silentPayload", "staleRace", "swallowed500", "doubleSubmit"]) },
+  SetBilling: { cycle: Schema.Literals(["monthly", "annual"]) },
   UpdatedPromoInput: { value: Schema.String },
   AppliedCoupon: { code: Schema.String },
-  SelectedFilter: { tag: FilterTag },
-  LoadedCatalog: { items: Schema.Array(CatalogItem) },
+  SelectedFilter: { tag: Schema.Literals(["all", "pro", "security"]), reqId: Schema.Number },
+  CatalogLoaded: {
+    reqId: Schema.Number,
+    tag: Schema.Literals(["all", "pro", "security"]),
+    items: Schema.Array(CatalogItemSchema),
+    error: Schema.NullOr(Schema.String)
+  },
+  SubmittedOrder: {},
   ResetPreview: {},
-  ClickedRunSweep: {},
-  FinishedSweep: {
-    sweepMs: Schema.Number,
-    invariants: Schema.Array(InvariantView),
-    traces: Schema.Array(TraceEntry),
-    ticketMarkdown: Schema.String
+  ClickedRunHunt: {},
+  HuntProgress: {
+    nodes: Schema.Array(GraphNodeSchema),
+    edges: Schema.Array(GraphEdgeSchema),
+    stepsExecuted: Schema.Number,
+    faultsInjected: Schema.Number
   },
-  ClickedInvokeTool: { tool: Schema.String },
-  FinishedToolCall: {
-    trace: TraceEntry,
-    invariants: Schema.Array(InvariantView),
-    ticketMarkdown: Schema.NullOr(Schema.String)
+  HuntFinished: {
+    durationMs: Schema.Number,
+    stepsExecuted: Schema.Number,
+    faultsInjected: Schema.Number,
+    uniqueStates: Schema.Number,
+    nodes: Schema.Array(GraphNodeSchema),
+    edges: Schema.Array(GraphEdgeSchema),
+    findings: Schema.Array(FindingSchema)
   },
-  SelectedTrace: { id: Schema.Number },
+  SelectedFinding: { fingerprint: Schema.String },
+  ClickedRunDiff: {},
+  DiffFinished: {
+    durationMs: Schema.Number,
+    rows: Schema.Array(DiffRowSchema),
+    firstStep: Schema.NullOr(Schema.Number),
+    rawSteps: Schema.Number,
+    shrunkLabels: Schema.Array(Schema.String)
+  },
+  SelectedDiffRow: { stepIndex: Schema.Number },
   ClickedCopy: { key: Schema.String, text: Schema.String },
   ClearedCopy: {}
 })
-export type ScoutMessage = typeof ScoutMessage.Type
 
-let latestModel: ScoutModel = INITIAL_MODEL
+export type ScoutMessageType = typeof ScoutMessage.Type
+
+let latestModel: ScoutModelType = initialModel()
+let latestCatalogReqId = 0
+let inFlightSubmit = false
 let scoutHandle: ScoutHandle | null = null
+const bridgeListeners = new Set<(msg: ScoutMessageType) => void>()
 
-export const syncLiveModel = (model: ScoutModel): void => {
+export const syncLatestModel = (model: ScoutModelType): void => {
   latestModel = model
 }
 
-const dispatchBridgeMessage = (msg: ScoutMessage): void => {
-  if (typeof window === "undefined") return
-  window.dispatchEvent(new CustomEvent("scout:bridge-msg", { detail: msg }))
+export const dispatchBridgeMessage = (msg: ScoutMessageType): void => {
+  for (const fn of bridgeListeners) fn(msg)
 }
 
-const waitFrames = (ms = 80): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+export const nextCatalogReqId = (): number => ++latestCatalogReqId
+export const getLatestCatalogReqId = (): number => latestCatalogReqId
+
+const waitMs = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+const fetchCatalog = async (tag: FilterTag): Promise<{ items: CatalogItem[]; error: string | null }> => {
+  try {
+    const res = await fetch(`/api/catalog?tag=${encodeURIComponent(tag)}`)
+    if (!res.ok) {
+      return {
+        items: [],
+        error: latestModel.bugSwallowed500 ? null : `Catalog API returned HTTP ${res.status}`
+      }
+    }
+    const data = (await res.json()) as { items?: CatalogItem[] }
+    return { items: data.items ?? [], error: null }
+  } catch {
+    return {
+      items: [],
+      error: latestModel.bugSwallowed500 ? null : "Catalog API network failure"
+    }
+  }
+}
+
+export const createCleanBaselineHandle = (): ScoutHandle => {
+  let billingCycle: BillingCycle = "monthly"
+  let appliedCoupon: string | null = null
+  let selectedTag: FilterTag = "all"
+  let renderedTag: FilterTag = "all"
+  let catalogItems: CatalogItem[] = [...INITIAL_CATALOG]
+  let catalogError: string | null = null
+  let submittedOrderCount = 0
+  let seq = 0
+  let submitting = false
+
+  const baseFor = (cycle: BillingCycle) => (cycle === "annual" ? 49000 : 4900)
+  const totalFor = () => {
+    const base = baseFor(billingCycle)
+    return appliedCoupon === "SAVE50" ? Math.round(base / 2) : base
+  }
+
+  return mountScoutDiagnostics({
+    appName: "acme-checkout-main",
+    previewRef: "main.acme-checkout.pages.dev",
+    gitSha: "e91a04d",
+    enabled: true,
+    getState: () => ({
+      route: "/checkout",
+      sessionId: "main-session",
+      authCookie: "main-cookie-value",
+      billingCycle,
+      appliedCoupon,
+      uiTotalCents: totalFor(),
+      checkoutPayload: {
+        plan: billingCycle === "annual" ? "pro-annual" : "pro-monthly",
+        chargeCents: totalFor()
+      },
+      selectedFilter: selectedTag,
+      renderedFilterTag: renderedTag,
+      visibleAddonsCount: catalogItems.length,
+      catalogError,
+      submittedOrderCount
+    }),
+    reset: () => {
+      billingCycle = "monthly"
+      appliedCoupon = null
+      selectedTag = "all"
+      renderedTag = "all"
+      catalogItems = [...INITIAL_CATALOG]
+      catalogError = null
+      submittedOrderCount = 0
+      seq++
+      submitting = false
+    },
+    actions: [
+      {
+        name: "set_billing",
+        description: "Switch monthly vs annual billing.",
+        examples: [{ cycle: "monthly" }, { cycle: "annual" }],
+        run: (params) => {
+          billingCycle = params.cycle === "annual" ? "annual" : "monthly"
+          return { billingCycle, uiTotalCents: totalFor(), chargeCents: totalFor() }
+        }
+      },
+      {
+        name: "apply_coupon",
+        description: "Apply promo code.",
+        examples: [{ code: "SAVE50" }],
+        run: (params) => {
+          const code = typeof params.code === "string" ? params.code.trim().toUpperCase() : "SAVE50"
+          appliedCoupon = code === "SAVE50" ? "SAVE50" : null
+          return { appliedCoupon, uiTotalCents: totalFor(), chargeCents: totalFor() }
+        }
+      },
+      {
+        name: "select_filter",
+        description: "Filter catalog add-ons with request-sequence guard.",
+        examples: [{ tag: "all" }, { tag: "pro" }, { tag: "security" }],
+        run: async (params) => {
+          const raw = typeof params.tag === "string" ? params.tag : "all"
+          const tag: FilterTag = raw === "pro" || raw === "security" ? raw : "all"
+          selectedTag = tag
+          const mySeq = ++seq
+          try {
+            const res = await fetch(`/api/catalog?tag=${encodeURIComponent(tag)}`)
+            if (mySeq !== seq) return { ignoredStale: true }
+            if (!res.ok) {
+              catalogItems = []
+              catalogError = `Catalog API returned HTTP ${res.status}`
+              renderedTag = tag
+              return { error: catalogError }
+            }
+            const data = (await res.json()) as { items?: CatalogItem[] }
+            if (mySeq !== seq) return { ignoredStale: true }
+            catalogItems = data.items ?? []
+            catalogError = null
+            renderedTag = tag
+            return { selectedTag, renderedTag, count: catalogItems.length }
+          } catch {
+            if (mySeq !== seq) return { ignoredStale: true }
+            catalogItems = []
+            catalogError = "Catalog API network failure"
+            renderedTag = tag
+            return { error: catalogError }
+          }
+        }
+      },
+      {
+        name: "submit_checkout",
+        description: "Idempotent order submit.",
+        examples: [{}],
+        run: async () => {
+          if (submitting || submittedOrderCount >= 1) {
+            return { deduplicated: true, submittedOrderCount }
+          }
+          submitting = true
+          await waitMs(25)
+          submittedOrderCount += 1
+          submitting = false
+          return { submittedOrderCount }
+        }
+      }
+    ]
+  })
+}
 
 export const ensureScoutMounted = (): ScoutHandle => {
   if (scoutHandle) return scoutHandle
@@ -132,27 +380,29 @@ export const ensureScoutMounted = (): ScoutHandle => {
     previewRef: "pr-42.acme-checkout.pages.dev",
     gitSha: "42a9c1f",
     enabled: true,
-    checkOverflowElement: () =>
-      typeof document !== "undefined" ? document.getElementById("preview-frame") : null,
     getState: () => ({
       route: "/checkout",
       sessionId: "demo-preview-session",
       authCookie: "demo-cookie-value",
+      billingCycle: latestModel.billingCycle,
       appliedCoupon: latestModel.appliedCoupon,
-      basePriceCents: latestModel.basePriceCents,
       uiTotalCents: latestModel.uiTotalCents,
       checkoutPayload: {
-        plan: "pro-workspace",
+        plan: latestModel.billingCycle === "annual" ? "pro-annual" : "pro-monthly",
         chargeCents: latestModel.payloadChargeCents
       },
       selectedFilter: latestModel.selectedTag,
+      renderedFilterTag: latestModel.renderedTag,
       visibleAddonsCount: latestModel.catalogItems.length,
-      injectedBugs: {
-        silentPayload: latestModel.bugSilentPayload,
-        api500: latestModel.bugApi500,
-        overflow: latestModel.bugOverflow
-      }
+      catalogError: latestModel.catalogError,
+      submittedOrderCount: latestModel.submittedOrderCount
     }),
+    reset: async () => {
+      latestCatalogReqId++
+      inFlightSubmit = false
+      dispatchBridgeMessage(ScoutMessage.ResetPreview())
+      await waitMs(35)
+    },
     invariants: [
       {
         id: "checkout_total_matches_payload",
@@ -167,20 +417,68 @@ export const ensureScoutMounted = (): ScoutHandle => {
             expected: `uiTotalCents (${ui}) === checkoutPayload.chargeCents`,
             actual: `uiTotalCents=${ui}, checkoutPayload.chargeCents=${payload}`,
             detail: ok
-              ? "UI total and payment payload are in sync."
-              : `Silent billing bug: UI shows $${(ui / 100).toFixed(2)} but submit payload still charges $${(payload / 100).toFixed(2)}.`
+              ? "UI total and submit charge payload match."
+              : `Silent billing drift: UI shows $${(ui / 100).toFixed(2)} while submit payload still charges $${(payload / 100).toFixed(2)}.`
+          }
+        }
+      },
+      {
+        id: "filter_matches_rendered_items",
+        title: "Rendered catalog matches active filter (no stale response race)",
+        severity: "high",
+        check: () => {
+          const ok = latestModel.selectedTag === latestModel.renderedTag
+          return {
+            ok,
+            expected: `renderedFilterTag === selectedFilter (${latestModel.selectedTag})`,
+            actual: `selectedFilter=${latestModel.selectedTag}, renderedFilterTag=${latestModel.renderedTag}`,
+            detail: ok
+              ? "Displayed add-ons match the active filter tab."
+              : `Out-of-order race: active tab is "${latestModel.selectedTag}" but a slow "${latestModel.renderedTag}" response overwrote the list.`
+          }
+        }
+      },
+      {
+        id: "idempotent_order_submit",
+        title: "Concurrent submit creates at most one order per cart",
+        severity: "critical",
+        check: () => {
+          const ok = latestModel.submittedOrderCount <= 1
+          return {
+            ok,
+            expected: "submittedOrderCount <= 1",
+            actual: `submittedOrderCount=${latestModel.submittedOrderCount}`,
+            detail: ok
+              ? "Order submission is idempotent."
+              : `Double-charge race: concurrent submits created ${latestModel.submittedOrderCount} orders for the same cart.`
           }
         }
       }
     ],
     actions: [
       {
+        name: "set_billing",
+        description: "Switch between monthly and annual billing.",
+        examples: [{ cycle: "monthly" }, { cycle: "annual" }],
+        run: async (params) => {
+          const cycle: BillingCycle = params.cycle === "annual" ? "annual" : "monthly"
+          dispatchBridgeMessage(ScoutMessage.SetBilling({ cycle }))
+          await waitMs(25)
+          return {
+            billingCycle: latestModel.billingCycle,
+            uiTotalCents: latestModel.uiTotalCents,
+            payloadChargeCents: latestModel.payloadChargeCents
+          }
+        }
+      },
+      {
         name: "apply_coupon",
-        description: "Apply a promo code (e.g. SAVE50) on the live checkout preview.",
+        description: "Apply a promo code on the checkout preview.",
+        examples: [{ code: "SAVE50" }],
         run: async (params) => {
           const code = typeof params.code === "string" && params.code.trim() ? params.code.trim() : "SAVE50"
           dispatchBridgeMessage(ScoutMessage.AppliedCoupon({ code }))
-          await waitFrames(60)
+          await waitMs(25)
           return {
             appliedCoupon: latestModel.appliedCoupon,
             uiTotalCents: latestModel.uiTotalCents,
@@ -190,26 +488,43 @@ export const ensureScoutMounted = (): ScoutHandle => {
       },
       {
         name: "select_filter",
-        description: "Switch the add-on filter (all, pro, security) and wait for /api/catalog.",
+        description: "Switch the add-on filter and fetch /api/catalog.",
+        examples: [{ tag: "all" }, { tag: "pro" }, { tag: "security" }],
         run: async (params) => {
           const raw = typeof params.tag === "string" ? params.tag : "pro"
           const tag: FilterTag = raw === "pro" || raw === "security" ? raw : "all"
-          dispatchBridgeMessage(ScoutMessage.SelectedFilter({ tag }))
-          await waitFrames(180)
+          const reqId = nextCatalogReqId()
+          dispatchBridgeMessage(ScoutMessage.SelectedFilter({ tag, reqId }))
+          const res = await fetchCatalog(tag)
+          const shouldDrop = !latestModel.bugStaleRace && reqId !== latestCatalogReqId
+          if (!shouldDrop) {
+            dispatchBridgeMessage(
+              ScoutMessage.CatalogLoaded({ reqId, tag, items: res.items, error: res.error })
+            )
+            await waitMs(15)
+          }
           return {
-            selectedFilter: latestModel.selectedTag,
-            visibleAddonsCount: latestModel.catalogItems.length
+            selectedTag: latestModel.selectedTag,
+            renderedTag: latestModel.renderedTag,
+            count: latestModel.catalogItems.length,
+            error: latestModel.catalogError
           }
         }
       },
       {
-        name: "reset_preview",
-        description: "Reset coupon, filter, and telemetry back to clean initial preview state.",
+        name: "submit_checkout",
+        description: "Submit the checkout order.",
+        examples: [{}],
         run: async () => {
-          scoutHandle?.clearTelemetry()
-          dispatchBridgeMessage(ScoutMessage.ResetPreview())
-          await waitFrames(100)
-          return { reset: true }
+          if (!latestModel.bugDoubleSubmit && (inFlightSubmit || latestModel.submittedOrderCount >= 1)) {
+            return { deduplicated: true, submittedOrderCount: latestModel.submittedOrderCount }
+          }
+          inFlightSubmit = true
+          await waitMs(25)
+          dispatchBridgeMessage(ScoutMessage.SubmittedOrder())
+          await waitMs(15)
+          inFlightSubmit = false
+          return { submittedOrderCount: latestModel.submittedOrderCount }
         }
       }
     ]
@@ -217,36 +532,21 @@ export const ensureScoutMounted = (): ScoutHandle => {
   return scoutHandle
 }
 
-const toInvariantViews = (raw: Record<string, unknown>): readonly InvariantView[] => {
-  const checks = Array.isArray(raw.checks) ? (raw.checks as ScoutInvariantResult[]) : []
-  return checks.map((c) => ({
-    id: c.id,
-    title: c.title,
-    severity: c.severity,
-    ok: c.ok,
-    expected: c.expected,
-    actual: c.actual,
-    detail: c.detail
-  }))
-}
-
-const toTraceEntry = (log: ScoutToolCallLog): TraceEntry => {
-  const out = log.output
-  const ok =
-    typeof out.ok === "boolean"
-      ? out.ok
-      : typeof out.failingCount === "number"
-        ? out.failingCount === 0
-        : !("error" in out)
-  return {
-    id: log.id,
-    tool: log.tool,
-    inputJson: JSON.stringify(log.input),
-    outputJson: JSON.stringify(out, null, 2),
-    durationMs: log.durationMs,
-    ok
-  }
-}
+const mapFinding = (f: ShrunkFinding) => ({
+  fingerprint: f.fingerprint,
+  invariantId: f.invariantId,
+  title: f.title,
+  severity: f.severity,
+  detail: f.detail,
+  expected: f.expected,
+  actual: f.actual,
+  rawStepCount: f.rawStepCount,
+  shrunkStepCount: f.shrunkStepCount,
+  shrinkAttempts: f.shrinkAttempts,
+  minimalStepLabels: f.minimalSteps.map((s) => s.label),
+  stateHash: f.stateHash,
+  markdown: f.markdown
+})
 
 export class InitScout extends Command.Service<InitScout>()("scout/InitScout", {
   success: ScoutMessage
@@ -259,127 +559,132 @@ export class InitScout extends Command.Service<InitScout>()("scout/InitScout", {
   )
 }
 
-export class LoadCatalog extends Command.Service<LoadCatalog>()("scout/LoadCatalog", {
-  args: { tag: FilterTag, failApi500: Schema.Boolean },
-  success: ScoutMessage,
-  mode: "switch"
-}) {
-  static readonly layer = this.toLayer(({ tag, failApi500 }) =>
-    Effect.tryPromise({
-      try: async () => {
-        ensureScoutMounted()
-        const failFlag = failApi500 ? "1" : "0"
-        const res = await fetch(`/api/catalog?tag=${encodeURIComponent(tag)}&fail=${failFlag}`)
-        if (!res.ok) {
-          return [] as CatalogItem[]
-        }
-        const data = (await res.json()) as { items?: CatalogItem[] }
-        return Array.isArray(data.items) ? data.items : []
-      },
-      catch: () => [] as CatalogItem[]
-    }).pipe(
-      Effect.map((items) => ScoutMessage.LoadedCatalog({ items })),
-      Effect.catch(() => Effect.succeed(ScoutMessage.LoadedCatalog({ items: [] })))
-    )
-  )
-}
-
-export class RunWebMcpTool extends Command.Service<RunWebMcpTool>()("scout/RunWebMcpTool", {
-  args: { tool: Schema.String },
+export class FetchCatalogCmd extends Command.Service<FetchCatalogCmd>()("scout/FetchCatalog", {
+  args: {
+    tag: Schema.Literals(["all", "pro", "security"]),
+    reqId: Schema.Number
+  },
   success: ScoutMessage
 }) {
-  static readonly layer = this.toLayer(({ tool }) =>
+  static readonly layer = this.toLayer(({ tag, reqId }) =>
     Effect.promise(async () => {
-      const handle = ensureScoutMounted()
-      const input =
-        tool === "diag_action"
-          ? { name: "apply_coupon", params: { code: "SAVE50" } }
-          : {}
-      const output = await handle.callTool(tool, input)
-      const calls = handle.getRecentCalls()
-      const latest = calls[calls.length - 1]
-      const invRaw = await handle.callTool("diag_invariants", {})
-      const ticketMarkdown =
-        tool === "diag_repro_ticket" && typeof output.markdown === "string"
-          ? output.markdown
-          : null
-      const trace: TraceEntry = latest
-        ? toTraceEntry(latest)
-        : {
-            id: Date.now(),
-            tool,
-            inputJson: JSON.stringify(input),
-            outputJson: JSON.stringify(output, null, 2),
-            durationMs: 1,
-            ok: true
-          }
-      return ScoutMessage.FinishedToolCall({
-        trace,
-        invariants: toInvariantViews(invRaw),
-        ticketMarkdown
-      })
+      const res = await fetchCatalog(tag)
+      return ScoutMessage.CatalogLoaded({ reqId, tag, items: res.items, error: res.error })
     })
   )
 }
 
-export class RunFullScoutSweep extends Command.Service<RunFullScoutSweep>()("scout/RunFullScoutSweep", {
-  success: ScoutMessage,
-  mode: "switch"
+export class RunHunterCmd extends Command.Service<RunHunterCmd>()("scout/RunHunter", {
+  success: ScoutMessage
 }) {
   static readonly layer = this.toLayer(() =>
     Effect.promise(async () => {
       const handle = ensureScoutMounted()
-      handle.clearTelemetry()
-      const started = performance.now()
-      await handle.callTool("diag_action", { name: "apply_coupon", params: { code: "SAVE50" } })
-      await handle.callTool("diag_action", { name: "select_filter", params: { tag: "pro" } })
-      const invRaw = await handle.callTool("diag_invariants", {})
-      await handle.callTool("diag_health", {})
-      const ticketRaw = await handle.callTool("diag_repro_ticket", {})
-      const sweepMs = Math.max(1, Math.round(performance.now() - started))
-      const traces = handle.getRecentCalls().map(toTraceEntry)
-      return ScoutMessage.FinishedSweep({
-        sweepMs,
-        invariants: toInvariantViews(invRaw),
-        traces,
-        ticketMarkdown: typeof ticketRaw.markdown === "string" ? ticketRaw.markdown : ""
+      const report: HuntReport = await runCoverageHunt(handle.callTool, {
+        steps: defaultHuntPlan(),
+        onProgress: (p: {
+          readonly nodes: readonly GraphNode[]
+          readonly edges: readonly GraphEdge[]
+          readonly stepsExecuted: number
+          readonly faultsInjected: number
+        }) => {
+          dispatchBridgeMessage(
+            ScoutMessage.HuntProgress({
+              nodes: [...p.nodes],
+              edges: [...p.edges],
+              stepsExecuted: p.stepsExecuted,
+              faultsInjected: p.faultsInjected
+            })
+          )
+        }
+      })
+
+      return ScoutMessage.HuntFinished({
+        durationMs: report.durationMs,
+        stepsExecuted: report.stepsExecuted,
+        faultsInjected: report.faultsInjected,
+        uniqueStates: report.uniqueStates,
+        nodes: [...report.nodes],
+        edges: [...report.edges],
+        findings: report.findings.map(mapFinding)
       })
     })
   )
 }
 
-export class CopyText extends Command.Service<CopyText>()("scout/CopyText", {
+export class RunDiffCmd extends Command.Service<RunDiffCmd>()("scout/RunDiff", {
+  success: ScoutMessage
+}) {
+  static readonly layer = this.toLayer(() =>
+    Effect.promise(async () => {
+      const candidate = ensureScoutMounted()
+      const baseline = createCleanBaselineHandle()
+      try {
+        const diffPlan = defaultHuntPlan().filter((s) => s.kind !== "fault")
+        const report: DifferentialReport = await runDifferentialOracle(
+          baseline.callTool,
+          candidate.callTool,
+          diffPlan
+        )
+        const rows = report.steps.map((s) => ({
+          stepIndex: s.stepIndex,
+          label: s.label,
+          baselineHash: s.baselineHash,
+          candidateHash: s.candidateHash,
+          matched: s.matched,
+          diffSummary: s.matched
+            ? "Identical state"
+            : s.diffs.map((d) => `${d.path}: ${JSON.stringify(d.baseline)} vs ${JSON.stringify(d.candidate)}`).join(" · "),
+          diffsJson: JSON.stringify(
+            {
+              step: s.label,
+              mainHash: s.baselineHash,
+              prHash: s.candidateHash,
+              divergences: s.diffs
+            },
+            null,
+            2
+          )
+        }))
+        return ScoutMessage.DiffFinished({
+          durationMs: report.durationMs,
+          rows,
+          firstStep: report.firstDivergenceStep,
+          rawSteps: report.rawStepsToDivergence,
+          shrunkLabels: report.shrunkDivergenceSteps.map((s) => s.label)
+        })
+      } finally {
+        baseline.dispose()
+      }
+    })
+  )
+}
+
+export class CopyTextCmd extends Command.Service<CopyTextCmd>()("scout/CopyText", {
   args: { text: Schema.String },
   success: ScoutMessage
 }) {
   static readonly layer = this.toLayer(({ text }) =>
     Effect.promise(async () => {
-      if (typeof navigator !== "undefined" && navigator.clipboard) {
-        await navigator.clipboard.writeText(text).catch(() => {})
-      }
-      await new Promise((r) => setTimeout(r, 1400))
+      try {
+        await navigator.clipboard.writeText(text)
+      } catch {}
+      await waitMs(1500)
       return ScoutMessage.ClearedCopy()
     })
   )
 }
 
-export const scoutBridgeSubscription = Subscription.make(
+export const BridgeSubscription = Subscription.make(
   "scout-bridge",
-  Stream.callback<ScoutMessage>((queue) =>
+  Stream.callback<ScoutMessageType>((queue) =>
     Effect.sync(() => {
-      const listener = (event: Event) => {
-        const custom = event as CustomEvent<ScoutMessage>
-        if (custom.detail) {
-          Queue.offerUnsafe(queue, custom.detail)
-        }
+      const listener = (msg: ScoutMessageType) => {
+        Queue.offerUnsafe(queue, msg)
       }
-      if (typeof window !== "undefined") {
-        window.addEventListener("scout:bridge-msg", listener)
-      }
+      bridgeListeners.add(listener)
       return Effect.sync(() => {
-        if (typeof window !== "undefined") {
-          window.removeEventListener("scout:bridge-msg", listener)
-        }
+        bridgeListeners.delete(listener)
       })
     })
   )

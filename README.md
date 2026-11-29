@@ -1,24 +1,32 @@
 # scout
 
-Preview-only WebMCP diagnostics so coding agents inspect live preview URLs without booting local dev.
+**Fuzz the state machine, not the pixels.**
 
-**Live demo:** [https://scout.customer0.dev](https://scout.customer0.dev)
+Autonomous WebMCP state-graph fuzzer, chaos fault injector, counterexample shrinker, and `main`-vs-PR differential oracle for live preview deploys.
 
-## Measured A/B (local Chromium, `npm run bench`)
+**Live arena:** [https://scout.customer0.dev](https://scout.customer0.dev)
 
-Run against the same preview page with 3 seeded bugs (a silent billing payload mismatch, a swallowed HTTP 500 on `/api/catalog`, and a horizontal overflow inside the preview frame):
+## What it does
 
-| Arm | Time | Steps / Calls | Bugs caught | Secret redaction |
-|---|---:|---:|---:|---|
-| Playwright DOM / visual check | 1,517 ms | 6 steps | **0 / 3** | — |
-| **Scout WebMCP diagnostics** | **247 ms** | **5 calls** | **3 / 3** | Verified (`[REDACTED]`) |
+Instead of pointing agents at screenshots and brittle CSS selectors, a preview deploy mounts `mountScoutDiagnostics(...)` and exposes a typed transition system over WebMCP (`document.modelContext`, `navigator.modelContext`, `window.__SCOUT__`):
 
-Why the DOM check missed all 3:
-- `checkout_total_matches_payload`: UI displays `$24.50` after `SAVE50`, while `checkoutPayload.chargeCents` remains `4900` (`$49.00`).
-- `zero_failed_fetches`: `GET /api/catalog?tag=pro&fail=1` returns HTTP `500`; the UI swallows the failure and renders `"No add-ons match this filter."`.
-- `no_horizontal_overflow`: `#preview-frame` overflows horizontally (`266px` on desktop, `452px` on 390px mobile) while the outer document does not.
+- **`stateHash` coverage signal** (FNV-1a over redacted state) so agents map newly reached states instead of repeating clicks.
+- **Deterministic fault & race injector (`diag_fault`)** so agents inject HTTP 500s, network drops, and out-of-order response delays (`delayMs`, `once`) directly on `fetch`.
+- **Delta-debugging counterexample shrinker (`shrinkTrace`)** that replays and minimizes a long exploration walk down to the exact 1–2 step reproducer.
+- **Lockstep differential PR oracle (`runDifferentialOracle`)** that feeds the identical semantic action trace into `main` and `pr-42` side by side and diffs every state field with **zero custom assertions**.
+- **Preview-only & secret-redacted**: refuses plain production domains by default and recursively replaces `token`, `secret`, `cookie`, `password`, `auth`, `apiKey`, and `session` keys with `[REDACTED]`.
 
-## Drop-in usage
+## Headless CLI (works against live prod right now)
+
+```bash
+# 1. Autonomous state-graph hunt + race/500 fault injection + delta-debugging shrinker
+node bin/scout.mjs hunt https://scout.customer0.dev/
+
+# 2. Differential lockstep oracle (main vs PR preview, zero assertions required)
+node bin/scout.mjs diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"
+```
+
+## Drop-in preview contract
 
 ```ts
 import { mountScoutDiagnostics } from "@acoyfellow/scout"
@@ -27,6 +35,12 @@ mountScoutDiagnostics({
   appName: "acme-checkout-preview",
   previewRef: "pr-42.acme-checkout.pages.dev",
   getState: () => store.snapshot(),
+  reset: () => store.reset(),
+  actions: [
+    { name: "apply_coupon", description: "Apply promo", examples: [{ code: "SAVE50" }], run: ({ code }) => store.applyCoupon(code) },
+    { name: "select_filter", description: "Filter add-ons", examples: [{ tag: "pro" }, { tag: "security" }], run: ({ tag }) => store.load(tag) },
+    { name: "submit_checkout", description: "Submit order", examples: [{}], run: () => store.submit() }
+  ],
   invariants: [
     {
       id: "checkout_total_matches_payload",
@@ -43,24 +57,13 @@ mountScoutDiagnostics({
 })
 ```
 
-## Five WebMCP tools (`packages/scout/src/index.ts`)
-
-`mountScoutDiagnostics(...)` registers on `document.modelContext`, `navigator.modelContext`, and `window.__SCOUT__` only on preview hosts (`localhost`, `127.0.0.1`, `*.pages.dev`, `*.workers.dev`, `pr-*`, `preview.*`, or `?scout=1`) and recursively redacts secret-shaped keys (`token`, `secret`, `cookie`, `password`, `auth`, `apiKey`, `session`):
-
-1. `diag_health` — console errors, unhandled rejections, failed `fetch` traces, and overflow measurements.
-2. `diag_state` — live redacted frontend state snapshot.
-3. `diag_invariants` — app-registered assertions plus built-in network and overflow checks.
-4. `diag_action` — app-registered safe diagnostic actions.
-5. `diag_repro_ticket` — deterministic Markdown bug report with failing invariants and traces.
-
-## Local development
+## Local verification
 
 ```bash
 npm install
 npm run typecheck
 npm test
-npm run bench
-npm run dev
+npm run build
 ```
 
 ## License

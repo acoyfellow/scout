@@ -138,19 +138,17 @@ const ogSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fi
     <circle cx="182" cy="74" r="9" fill="#fb923c"/>
     <circle cx="128" cy="128" r="14" fill="#ea580c" stroke="#faf7f2" stroke-width="5"/>
   </g>
-  <text x="206" y="138" fill="#ea580c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="22" font-weight="600" letter-spacing="3">SCOUT · PREVIEW WEBMCP DIAGNOSTICS</text>
-  <text x="88" y="256" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">Inspect preview deploys</text>
-  <text x="88" y="330" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">without booting local dev.</text>
+  <text x="206" y="138" fill="#ea580c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="22" font-weight="600" letter-spacing="3">SCOUT · AUTONOMOUS WEBMCP BUG HUNTER</text>
+  <text x="88" y="256" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">Fuzz the state machine,</text>
+  <text x="88" y="330" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">not the pixels.</text>
   <rect x="88" y="392" width="490" height="152" rx="16" fill="#ffffff" stroke="#ded5c7" stroke-width="2"/>
-  <text x="118" y="432" fill="#575049" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">PLAYWRIGHT DOM / VISUAL</text>
-  <text x="118" y="488" fill="#b91c1c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="44" font-weight="600">0/3 bugs</text>
-  <text x="348" y="488" fill="#8a7f74" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="22">1,517 ms</text>
-  <text x="118" y="524" fill="#575049" font-family="'Google Sans Flex',sans-serif" font-size="18">Visible DOM shows $24.50 and empty list.</text>
+  <text x="118" y="432" fill="#575049" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">STATE-GRAPH FUZZER + SHRINKER</text>
+  <text x="118" y="488" fill="#1a1614" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="38" font-weight="600">races + 500s</text>
+  <text x="118" y="524" fill="#575049" font-family="'Google Sans Flex',sans-serif" font-size="18">Maps stateHash nodes, shrinks crashes to 1–2 steps.</text>
   <rect x="614" y="392" width="498" height="152" rx="16" fill="#fff4eb" stroke="#ea580c" stroke-width="2.5"/>
-  <text x="644" y="432" fill="#c2410c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">SCOUT WEBMCP DIAGNOSTICS</text>
-  <text x="644" y="488" fill="#15803d" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="44" font-weight="600">3/3 bugs</text>
-  <text x="874" y="488" fill="#c2410c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="22">247 ms</text>
-  <text x="644" y="524" fill="#1a1614" font-family="'Google Sans Flex',sans-serif" font-size="18">State diff + HTTP 500 + overflow + repro ticket.</text>
+  <text x="644" y="432" fill="#c2410c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">DIFFERENTIAL PR ORACLE</text>
+  <text x="644" y="488" fill="#c2410c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="38" font-weight="600">main vs pr-42</text>
+  <text x="644" y="524" fill="#1a1614" font-family="'Google Sans Flex',sans-serif" font-size="18">Lockstep semantic replay. Zero hand-written tests.</text>
 </svg>
 `
 

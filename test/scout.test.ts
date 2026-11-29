@@ -1,123 +1,200 @@
 import { describe, expect, it } from "vitest"
 import {
+  hashState,
   isPreviewEnvironment,
   mountScoutDiagnostics,
   redactSecrets
 } from "../packages/scout/src/index"
+import {
+  diffValues,
+  runCoverageHunt,
+  runDifferentialOracle,
+  type HuntStep
+} from "../packages/scout/src/hunter"
 
-describe("scout preview guard", () => {
-  it("enables on preview hosts and refuses plain production domains", () => {
-    expect(isPreviewEnvironment("127.0.0.1")).toBe(true)
+describe("@acoyfellow/scout core & autonomous hunter", () => {
+  it("refuses plain production hosts and mounts on preview hosts", () => {
+    expect(isPreviewEnvironment("app.example.com")).toBe(false)
+    expect(isPreviewEnvironment("pr-42.example.pages.dev")).toBe(true)
+    expect(isPreviewEnvironment("preview.example.com")).toBe(true)
     expect(isPreviewEnvironment("localhost")).toBe(true)
-    expect(isPreviewEnvironment("pr-42.acme.pages.dev")).toBe(true)
-    expect(isPreviewEnvironment("preview.acme.com")).toBe(true)
-    expect(isPreviewEnvironment("acme.com", "?scout=1")).toBe(true)
-    expect(isPreviewEnvironment("acme.com", "")).toBe(false)
-    expect(isPreviewEnvironment("app.acme.com", "")).toBe(false)
+    expect(isPreviewEnvironment("app.example.com", "?scout=1")).toBe(true)
   })
 
-  it("refuses to mount when disabled", async () => {
-    const handle = mountScoutDiagnostics({
-      appName: "prod-app",
-      enabled: false,
-      getState: () => ({ ok: true })
-    })
-    expect(handle.active).toBe(false)
-    expect(handle.listTools()).toEqual([])
-    const res = await handle.callTool("diag_health")
-    expect(String(res.error)).toContain("disabled")
-    handle.dispose()
-  })
-})
-
-describe("redactSecrets", () => {
-  it("strips secret-shaped keys recursively", () => {
-    const out = redactSecrets({
+  it("recursively redacts secret-shaped keys and computes stable FNV-1a state hashes", () => {
+    const cleaned = redactSecrets({
       route: "/checkout",
-      sessionId: "abc",
-      authCookie: "xyz",
-      nested: {
-        apiKey: "123",
-        userPassword: "pw",
-        safeCount: 4
-      },
-      list: [{ bearerHeader: "b", name: "ok" }]
-    }) as Record<string, unknown>
-    expect(out.route).toBe("/checkout")
-    expect(out.sessionId).toBe("[REDACTED]")
-    expect(out.authCookie).toBe("[REDACTED]")
-    expect((out.nested as Record<string, unknown>).apiKey).toBe("[REDACTED]")
-    expect((out.nested as Record<string, unknown>).userPassword).toBe("[REDACTED]")
-    expect((out.nested as Record<string, unknown>).safeCount).toBe(4)
-    expect(((out.list as Record<string, unknown>[])[0] ?? {}).bearerHeader).toBe("[REDACTED]")
-    expect(((out.list as Record<string, unknown>[])[0] ?? {}).name).toBe("ok")
+      authCookie: "secret-cookie",
+      nested: { apiKey: "sk-123", sessionToken: "tok", totalCents: 2450 }
+    })
+    expect(cleaned).toEqual({
+      route: "/checkout",
+      authCookie: "[REDACTED]",
+      nested: { apiKey: "[REDACTED]", sessionToken: "[REDACTED]", totalCents: 2450 }
+    })
+    expect(hashState({ b: 2, a: 1 })).toBe(hashState({ a: 1, b: 2 }))
+    expect(hashState({ a: 1 })).not.toBe(hashState({ a: 2 }))
   })
-})
 
-describe("mountScoutDiagnostics tools", () => {
-  it("evaluates invariants, runs actions, and builds deterministic repro tickets", async () => {
+  it("explores state graph, detects failing invariants, and delta-debug shrinks traces to minimal repros", async () => {
+    let coupon: string | null = null
     let uiTotal = 4900
-    let payloadTotal = 4900
+    let payloadCharge = 4900
+    let cycle = "monthly"
+    let orders = 0
+
     const handle = mountScoutDiagnostics({
-      appName: "checkout-test",
-      previewRef: "pr-9.pages.dev",
-      gitSha: "abc1234",
+      appName: "test-preview",
+      previewRef: "pr-7.test.pages.dev",
       enabled: true,
-      getState: () => ({
-        sessionId: "s-1",
-        uiTotal,
-        payloadTotal
-      }),
+      getState: () => ({ cycle, coupon, uiTotal, payloadCharge, orders }),
+      reset: () => {
+        coupon = null
+        uiTotal = 4900
+        payloadCharge = 4900
+        cycle = "monthly"
+        orders = 0
+      },
       invariants: [
         {
-          id: "checkout_total_matches_payload",
-          title: "Total matches payload",
+          id: "billing_match",
+          title: "UI total matches charge payload",
           severity: "critical",
           check: () => ({
-            ok: uiTotal === payloadTotal,
-            expected: `${uiTotal} === ${payloadTotal}`,
-            actual: `${uiTotal} vs ${payloadTotal}`,
-            detail: uiTotal === payloadTotal ? "ok" : "silent mismatch"
+            ok: uiTotal === payloadCharge,
+            expected: `${uiTotal}`,
+            actual: `${payloadCharge}`,
+            detail: "Payload drifted from UI total"
+          })
+        },
+        {
+          id: "idempotent_submit",
+          title: "Single order per cart",
+          severity: "critical",
+          check: () => ({
+            ok: orders <= 1,
+            expected: "orders <= 1",
+            actual: `orders=${orders}`,
+            detail: "Concurrent submit charged twice"
           })
         }
       ],
       actions: [
         {
+          name: "set_cycle",
+          description: "Switch billing cycle",
+          run: (p) => {
+            cycle = String(p.cycle ?? "monthly")
+            return { cycle }
+          }
+        },
+        {
           name: "apply_coupon",
           description: "Apply SAVE50",
           run: () => {
+            coupon = "SAVE50"
             uiTotal = 2450
-            return { uiTotal, payloadTotal }
+            return { uiTotal, payloadCharge }
+          }
+        },
+        {
+          name: "submit",
+          description: "Submit order",
+          run: () => {
+            orders += 1
+            return { orders }
           }
         }
       ]
     })
 
-    expect(handle.listTools().map((t) => t.name)).toEqual([
-      "diag_health",
-      "diag_state",
-      "diag_invariants",
-      "diag_action",
-      "diag_repro_ticket"
-    ])
+    const steps: HuntStep[] = [
+      { kind: "action", name: "set_cycle", params: { cycle: "annual" }, label: "set_cycle(annual)" },
+      { kind: "action", name: "set_cycle", params: { cycle: "monthly" }, label: "set_cycle(monthly)" },
+      { kind: "action", name: "set_cycle", params: { cycle: "annual" }, label: "set_cycle(annual)" },
+      { kind: "action", name: "apply_coupon", params: { code: "SAVE50" }, label: "apply_coupon(SAVE50)" },
+      {
+        kind: "concurrent",
+        calls: [
+          { name: "submit", params: {} },
+          { name: "submit", params: {} }
+        ],
+        label: "race(submit || submit)"
+      }
+    ]
 
-    const before = await handle.callTool("diag_invariants")
-    expect(before.failed).toBe(0)
+    const report = await runCoverageHunt(handle.callTool, { steps })
+    expect(report.uniqueStates).toBeGreaterThanOrEqual(4)
+    expect(report.findings.length).toBe(2)
 
-    const actionRes = await handle.callTool("diag_action", { name: "apply_coupon" })
-    expect(actionRes.ok).toBe(true)
+    const billing = report.findings.find((f) => f.invariantId === "billing_match")!
+    expect(billing.rawStepCount).toBe(4)
+    expect(billing.shrunkStepCount).toBe(1)
+    expect(billing.minimalSteps[0]?.label).toBe("apply_coupon(SAVE50)")
 
-    const stateRes = await handle.callTool("diag_state")
-    expect((stateRes.state as Record<string, unknown>).sessionId).toBe("[REDACTED]")
-
-    const after = await handle.callTool("diag_invariants")
-    expect(after.failed).toBe(1)
-
-    const ticket = await handle.callTool("diag_repro_ticket")
-    expect(ticket.failingCount).toBe(1)
-    expect(ticket.failingIds).toEqual(["checkout_total_matches_payload"])
-    expect(String(ticket.markdown)).toContain("checkout_total_matches_payload")
+    const doubleSubmit = report.findings.find((f) => f.invariantId === "idempotent_submit")!
+    expect(doubleSubmit.rawStepCount).toBe(5)
+    expect(doubleSubmit.shrunkStepCount).toBe(1)
+    expect(doubleSubmit.minimalSteps[0]?.label).toBe("race(submit || submit)")
 
     handle.dispose()
+  })
+
+  it("diffs main vs pr-42 in lockstep with zero custom invariants and shrinks the first divergence", async () => {
+    const makeApp = (buggy: boolean) => {
+      let cycle = "monthly"
+      let uiTotal = 4900
+      let payloadCharge = 4900
+      return mountScoutDiagnostics({
+        appName: buggy ? "pr" : "main",
+        previewRef: buggy ? "pr.pages.dev" : "main.pages.dev",
+        enabled: true,
+        getState: () => ({ cycle, uiTotal, payloadCharge }),
+        reset: () => {
+          cycle = "monthly"
+          uiTotal = 4900
+          payloadCharge = 4900
+        },
+        actions: [
+          {
+            name: "set_cycle",
+            description: "Set cycle",
+            run: (p) => {
+              cycle = String(p.cycle ?? "monthly")
+              uiTotal = cycle === "annual" ? 49000 : 4900
+              payloadCharge = uiTotal
+            }
+          },
+          {
+            name: "apply_coupon",
+            description: "Apply coupon",
+            run: () => {
+              uiTotal = Math.round(uiTotal / 2)
+              if (!buggy) payloadCharge = uiTotal
+            }
+          }
+        ]
+      })
+    }
+
+    const base = makeApp(false)
+    const cand = makeApp(true)
+    const plan: HuntStep[] = [
+      { kind: "action", name: "set_cycle", params: { cycle: "annual" }, label: "set_cycle(annual)" },
+      { kind: "action", name: "set_cycle", params: { cycle: "monthly" }, label: "set_cycle(monthly)" },
+      { kind: "action", name: "apply_coupon", params: { code: "SAVE50" }, label: "apply_coupon(SAVE50)" }
+    ]
+
+    const diff = await runDifferentialOracle(base.callTool, cand.callTool, plan)
+    expect(diff.firstDivergenceStep).toBe(3)
+    expect(diff.rawStepsToDivergence).toBe(3)
+    expect(diff.shrunkDivergenceSteps.length).toBe(1)
+    expect(diff.shrunkDivergenceSteps[0]?.label).toBe("apply_coupon(SAVE50)")
+    expect(diffValues({ a: 1, b: 2 }, { a: 1, b: 3 })).toEqual([
+      { path: "b", baseline: 2, candidate: 3 }
+    ])
+
+    base.dispose()
+    cand.dispose()
   })
 })
