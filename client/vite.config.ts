@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import path from "node:path"
 import tailwindcss from "@tailwindcss/vite"
 import { defineConfig, type Plugin } from "vite"
 
@@ -5,6 +7,18 @@ const catalogApiPlugin = (): Plugin => ({
   name: "scout-catalog-api",
   configureServer(server) {
     server.middlewares.use((req, res, next) => {
+      if (req.url === "/brand") {
+        res.statusCode = 302
+        res.setHeader("Location", "/brand/")
+        res.end()
+        return
+      }
+      if (req.url === "/brand/" || req.url === "/brand/index.html") {
+        res.statusCode = 200
+        res.setHeader("Content-Type", "text/html; charset=utf-8")
+        res.end(readFileSync(path.join(import.meta.dirname, "public/brand/index.html"), "utf8"))
+        return
+      }
       if (!req.url || !req.url.startsWith("/api/catalog")) return next()
       const url = new URL(req.url, "http://127.0.0.1")
       const tag = url.searchParams.get("tag") ?? "all"

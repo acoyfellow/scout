@@ -2,6 +2,7 @@ import { Component, Head } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Layer } from "effect"
 import { MEASURED_BENCHMARK } from "./benchData"
+import { tokenizeJson, tokenizeMarkdown, tokenizeTs, type CodeToken } from "./highlight"
 import {
   CopyText,
   INITIAL_MODEL,
@@ -44,6 +45,17 @@ mountScoutDiagnostics({
     }
   ]
 })`
+
+const renderTokens = (h: H, tokens: readonly CodeToken[]) =>
+  tokens.map((tok) => (tok.cls ? h.span.class(tok.cls).children(tok.text) : tok.text))
+
+const renderMarkdown = (h: H, md: string) =>
+  tokenizeMarkdown(md).map((line) => {
+    if (line.kind === "h2") return h.div.class("font-semibold text-[#c2410c]").children(line.text)
+    if (line.kind === "h3") return h.div.class("mt-2 font-semibold text-[#1a1614]").children(line.text)
+    if (line.kind === "blank") return h.div.class("h-2").children()
+    return h.div.class("text-[#2f2a26]").children(...renderTokens(h, line.parts))
+  })
 
 const formatDollars = (cents: number): string => `$${(cents / 100).toFixed(2)}`
 
@@ -392,9 +404,9 @@ const inspectorPane = (h: H, model: ScoutModel) => {
                 selectedTrace
                   ? h.pre
                       .class(
-                        "max-h-[210px] overflow-auto rounded-lg border border-[#ded5c7] bg-[#1a1614] p-3 font-mono text-[11px] leading-5 text-[#faf7f2]"
+                        "max-h-[220px] overflow-auto rounded-lg border border-[#ded5c7] bg-[#141312] p-3.5 font-mono text-[11px] leading-5 text-[#faf7f2]"
                       )
-                      .children(selectedTrace.outputJson)
+                      .children(...renderTokens(h, tokenizeJson(selectedTrace.outputJson)))
                   : h.span.class("hidden").children()
               )
             : h.span.class("hidden").children(),
@@ -415,11 +427,11 @@ const inspectorPane = (h: H, model: ScoutModel) => {
                     )
                     .children(model.copiedKey === "ticket" ? "Copied" : "Copy markdown")
                 ),
-                h.pre
+                h.div
                   .class(
-                    "max-h-[180px] overflow-auto rounded-lg border border-[#fed7aa] bg-[#fff4eb]/50 p-3 font-mono text-[11px] leading-5 text-[#1a1614] whitespace-pre-wrap"
+                    "max-h-[190px] overflow-auto rounded-lg border border-[#fed7aa] bg-[#fff4eb]/55 p-3.5 font-mono text-[11px] leading-5"
                   )
-                  .children(model.ticketMarkdown)
+                  .children(...renderMarkdown(h, model.ticketMarkdown))
               )
             : h.span.class("hidden").children()
         )
@@ -549,20 +561,34 @@ const ScoutAppBase = ScoutDef.make({
               .class("mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-8")
               .children(
                 h.div.class("max-w-2xl").children(
-                  h.div.class("font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ea580c]").children(
-                    "SCOUT · PREVIEW WEBMCP DIAGNOSTICS"
+                  h.div.class("flex items-center gap-2.5").children(
+                    h.img
+                      .attr("src", "/brand/scout-mark.svg")
+                      .attr("alt", "scout")
+                      .attr("width", "26")
+                      .attr("height", "26")
+                      .class("rounded-md"),
+                    h.span.class("font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ea580c]").children(
+                      "SCOUT · PREVIEW WEBMCP DIAGNOSTICS"
+                    )
                   ),
-                  h.h1.class("mt-1.5 text-3xl font-semibold tracking-[-0.03em] text-[#1a1614] sm:text-4xl").children(
+                  h.h1.class("mt-2 text-3xl font-semibold tracking-[-0.03em] text-[#1a1614] sm:text-4xl").children(
                     "Inspect preview deploys without booting local dev."
                   ),
                   h.p.class("mt-2 text-sm leading-6 text-[#575049]").children(
                     "Register 5 preview-only WebMCP diagnostic tools on your frontend. Connect an agent straight to the preview URL to catch silent state bugs, swallowed HTTP 500s, and layout overflow."
                   )
                 ),
-                h.div.class("flex items-center gap-2 font-mono text-[11px] text-[#575049]").children(
+                h.div.class("flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#575049]").children(
                   h.span.class("rounded-md border border-[#ded5c7] bg-white px-2.5 py-1.5").children(
                     `Host: ${model.mountedHosts.join(", ") || "mounting"}`
-                  )
+                  ),
+                  h.a
+                    .attr("href", "/brand/")
+                    .class(
+                      "rounded-md border border-[#ded5c7] bg-white px-2.5 py-1.5 text-[#1a1614] transition hover:border-[#ea580c] hover:text-[#c2410c]"
+                    )
+                    .children("Brand")
                 )
               )
           ),
@@ -597,8 +623,8 @@ const ScoutAppBase = ScoutDef.make({
                       .children(model.copiedKey === "snippet" ? "Copied" : "Copy snippet")
                   ),
                 h.pre
-                  .class("overflow-x-auto bg-[#1a1614] p-5 font-mono text-xs leading-6 text-[#faf7f2]")
-                  .children(DROP_IN_SNIPPET)
+                  .class("overflow-x-auto bg-[#141312] p-5 font-mono text-xs leading-6 text-[#faf7f2]")
+                  .children(...renderTokens(h, tokenizeTs(DROP_IN_SNIPPET)))
               )
           )
       )

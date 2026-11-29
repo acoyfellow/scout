@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 144" fill="none">
+  <g transform="translate(8 8) scale(0.5)">
+    <rect x="16" y="16" width="224" height="224" rx="52" fill="#141312" stroke="#332d28" stroke-width="4"/>
+    <path d="M128 128 L128 52 A76 76 0 0 1 198 100 Z" fill="#ea580c" fill-opacity="0.28"/>
+    <circle cx="128" cy="128" r="76" stroke="#ea580c" stroke-width="6" stroke-opacity="0.38"/>
+    <circle cx="128" cy="128" r="46" stroke="#f97316" stroke-width="5" stroke-dasharray="10 10"/>
+    <path d="M128 38 V66 M128 190 V218 M38 128 H66 M190 128 H218" stroke="#f5f3ef" stroke-width="6" stroke-linecap="round"/>
+    <path d="M128 128 L182 74" stroke="#f97316" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="182" cy="74" r="9" fill="#fb923c"/>
+    <circle cx="128" cy="128" r="14" fill="#ea580c" stroke="#faf7f2" stroke-width="5"/>
+  </g>
+  <text x="160" y="84" fill="#faf7f2" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="68" font-weight="600" letter-spacing="-2.4">scout</text>
+  <text x="162" y="114" fill="#a09990" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="16" letter-spacing="1.4">PREVIEW WEBMCP DIAGNOSTICS</text>
+</svg>

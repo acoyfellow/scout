@@ -7,7 +7,8 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite --config client/vite.config.ts --host 127.0.0.1 --port 5211",
-    "build": "vite build --config client/vite.config.ts",
+    "build": "node scripts/build-brand.mjs && vite build --config client/vite.config.ts",
+    "build:brand": "node scripts/build-brand.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "bench": "node bench/ab.mjs"
