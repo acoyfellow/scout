@@ -215,6 +215,7 @@ export type ScoutMessageType = typeof ScoutMessage.Type
 
 let latestModel: ScoutModelType = initialModel()
 let latestCatalogReqId = 0
+let resetEpoch = 0
 let inFlightSubmit = false
 let scoutHandle: ScoutHandle | null = null
 const bridgeListeners = new Set<(msg: ScoutMessageType) => void>()
@@ -398,6 +399,7 @@ export const ensureScoutMounted = (): ScoutHandle => {
       submittedOrderCount: latestModel.submittedOrderCount
     }),
     reset: async () => {
+      resetEpoch++
       latestCatalogReqId++
       inFlightSubmit = false
       dispatchBridgeMessage(ScoutMessage.ResetPreview())
@@ -493,9 +495,13 @@ export const ensureScoutMounted = (): ScoutHandle => {
         run: async (params) => {
           const raw = typeof params.tag === "string" ? params.tag : "pro"
           const tag: FilterTag = raw === "pro" || raw === "security" ? raw : "all"
+          const myEpoch = resetEpoch
           const reqId = nextCatalogReqId()
           dispatchBridgeMessage(ScoutMessage.SelectedFilter({ tag, reqId }))
           const res = await fetchCatalog(tag)
+          if (myEpoch !== resetEpoch) {
+            return { discardedAcrossReset: true }
+          }
           const shouldDrop = !latestModel.bugStaleRace && reqId !== latestCatalogReqId
           if (!shouldDrop) {
             dispatchBridgeMessage(
