@@ -8,12 +8,13 @@ const usage = () => {
   console.log(`scout — autonomous WebMCP bug hunter & differential PR oracle
 
 Usage:
-  scout hunt <preview-url> [--json]
-  scout diff <baseline-url> <candidate-url> [--json]
+  scout hunt <preview-url> [--header "Name: Value"] [--auto] [--json]
+  scout diff <baseline-url> <candidate-url> [--header "Name: Value"] [--auto] [--json]
 
 Examples:
   scout hunt https://scout.customer0.dev/
-  scout diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"`)
+  scout diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"
+  scout hunt https://pr-42.preview.example.com --header "cf-access-token: $TOKEN" --auto`)
 }
 
 if (!cmd || cmd === "-h" || cmd === "--help") {
@@ -22,7 +23,23 @@ if (!cmd || cmd === "-h" || cmd === "--help") {
 }
 
 const jsonMode = args.includes("--json")
-const positional = args.filter((a) => !a.startsWith("-"))
+const autoMode = args.includes("--auto")
+const extraHeaders = {}
+const positional = []
+
+for (let i = 0; i < args.length; i++) {
+  const arg = args[i]
+  if (arg === "--header" || arg === "-H") {
+    const raw = args[++i] ?? ""
+    const colon = raw.indexOf(":")
+    if (colon > 0) {
+      extraHeaders[raw.slice(0, colon).trim()] = raw.slice(colon + 1).trim()
+    }
+    continue
+  }
+  if (arg.startsWith("-")) continue
+  positional.push(arg)
+}
 
 const loadPlaywright = async () => {
   const pwPath = process.env.SCOUT_PLAYWRIGHT_PATH ?? "playwright"
@@ -30,18 +47,39 @@ const loadPlaywright = async () => {
   return mod.default ?? mod
 }
 
+const buildDiscoveredPlan = async (callTool) => {
+  const res = await callTool("diag_actions", {})
+  const actions = Array.isArray(res.actions) ? res.actions : []
+  const steps = []
+  for (const a of actions) {
+    const examples = Array.isArray(a.examples) && a.examples.length > 0 ? a.examples : [{}]
+    for (const ex of examples.slice(0, 2)) {
+      const label =
+        Object.keys(ex).length > 0
+          ? `${a.name}(${Object.values(ex).join(",")})`
+          : a.name
+      steps.push({ kind: "action", name: a.name, params: ex, label })
+    }
+  }
+  return steps
+}
+
 const openScoutPage = async (browser, url) => {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+    extraHTTPHeaders: extraHeaders
+  })
+  const page = await context.newPage()
   await page.goto(url, { waitUntil: "networkidle" })
   await page.waitForFunction(() => Boolean(window.__SCOUT__ && typeof window.__SCOUT__.callTool === "function"), {
-    timeout: 10000
+    timeout: 12000
   })
   const callTool = async (name, input = {}) =>
     page.evaluate(
       async ({ toolName, toolInput }) => window.__SCOUT__.callTool(toolName, toolInput),
       { toolName: name, toolInput: input }
     )
-  return { page, callTool }
+  return { context, page, callTool }
 }
 
 const { chromium } = await loadPlaywright()
@@ -55,7 +93,15 @@ try {
       process.exit(2)
     }
     const { callTool } = await openScoutPage(browser, url)
-    const report = await runCoverageHunt(callTool, { steps: defaultHuntPlan() })
+    const actionsInfo = await callTool("diag_actions", {})
+    const actionNames = new Set((actionsInfo.actions ?? []).map((a) => a.name))
+    const hasCheckoutSuite =
+      !autoMode &&
+      actionNames.has("apply_coupon") &&
+      actionNames.has("select_filter") &&
+      actionNames.has("submit_checkout")
+    const steps = hasCheckoutSuite ? defaultHuntPlan() : await buildDiscoveredPlan(callTool)
+    const report = await runCoverageHunt(callTool, { steps })
 
     if (jsonMode) {
       console.log(JSON.stringify(report, null, 2))
@@ -69,7 +115,9 @@ try {
       } else {
         console.log(`  FAIL — ${report.findings.length} unique invariant failure(s) shrunk:\n`)
         for (const f of report.findings) {
-          console.log(`  • [${f.severity.toUpperCase()}] ${f.invariantId}  (${f.rawStepCount} steps -> ${f.shrunkStepCount} minimal, ${f.shrinkAttempts} shrink replays)`)
+          console.log(
+            `  • [${f.severity.toUpperCase()}] ${f.invariantId}  (${f.rawStepCount} steps -> ${f.shrunkStepCount} minimal, ${f.shrinkAttempts} shrink replays)`
+          )
           console.log(`    ${f.detail}`)
           console.log(`    repro: ${f.minimalSteps.map((s) => s.label).join(" -> ")}\n`)
         }
@@ -87,7 +135,16 @@ try {
       openScoutPage(browser, baseUrl),
       openScoutPage(browser, candUrl)
     ])
-    const diffPlan = defaultHuntPlan().filter((s) => s.kind !== "fault")
+    const actionsInfo = await cand.callTool("diag_actions", {})
+    const actionNames = new Set((actionsInfo.actions ?? []).map((a) => a.name))
+    const hasCheckoutSuite =
+      !autoMode &&
+      actionNames.has("apply_coupon") &&
+      actionNames.has("select_filter") &&
+      actionNames.has("submit_checkout")
+    const diffPlan = hasCheckoutSuite
+      ? defaultHuntPlan().filter((s) => s.kind !== "fault")
+      : await buildDiscoveredPlan(cand.callTool)
     const report = await runDifferentialOracle(base.callTool, cand.callTool, diffPlan)
 
     if (jsonMode) {
