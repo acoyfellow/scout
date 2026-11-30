@@ -142,3 +142,60 @@ export const tokenizeMarkdown = (md: string): readonly MarkdownLine[] =>
     if (last < line.length) parts.push({ cls: null, text: line.slice(last) })
     return { kind: "inline", parts }
   })
+
+const TLA_KEYWORDS = new Set([
+  "MODULE",
+  "EXTENDS",
+  "CONSTANTS",
+  "VARIABLES",
+  "IF",
+  "THEN",
+  "ELSE",
+  "UNCHANGED",
+  "BOOLEAN",
+  "TRUE",
+  "FALSE",
+  "SPECIFICATION",
+  "INVARIANTS",
+  "CHECK_DEADLOCK"
+])
+
+const TLA_TOKEN_RE =
+  /("(?:\\.|[^"\\])*"|\\(?:in|E|A)\b|\/\\|\\\/|==|<<|>>|\b\d+\b|\b[A-Za-z_][A-Za-z0-9_]*'?)/g
+
+export const tokenizeTla = (source: string): readonly CodeToken[] => {
+  const out: CodeToken[] = []
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+  TLA_TOKEN_RE.lastIndex = 0
+
+  while ((match = TLA_TOKEN_RE.exec(source)) !== null) {
+    if (match.index > lastIndex) {
+      out.push({ cls: null, text: source.slice(lastIndex, match.index) })
+    }
+    const token = match[0]
+    let cls = "text-[#faf7f2]"
+
+    if (token.startsWith('"')) {
+      cls = "text-[#86efac]"
+    } else if (/^\d+$/.test(token)) {
+      cls = "text-[#93c5fd]"
+    } else if (TLA_KEYWORDS.has(token)) {
+      cls = "text-[#fb923c] font-semibold"
+    } else if (/^(\\[inEA]|\/\\|\\\/|==|<<|>>)$/.test(token)) {
+      cls = "text-[#c084fc]"
+    } else if (token.endsWith("'")) {
+      cls = "text-[#fcd34d]"
+    } else if (/^[A-Z][A-Za-z0-9_]*$/.test(token)) {
+      cls = "text-[#fdba74]"
+    }
+
+    out.push({ cls, text: token })
+    lastIndex = match.index + token.length
+  }
+
+  if (lastIndex < source.length) {
+    out.push({ cls: null, text: source.slice(lastIndex) })
+  }
+  return out
+}

@@ -14,6 +14,7 @@ Instead of pointing agents at screenshots and brittle CSS selectors, a preview d
 - **Deterministic fault & race injector (`diag_fault`)** so agents inject HTTP 500s, network drops, and out-of-order response delays (`delayMs`, `once`) directly on `fetch`.
 - **Delta-debugging counterexample shrinker (`shrinkTrace`)** that replays and minimizes a long exploration walk down to the exact 1–2 step reproducer.
 - **Lockstep differential PR oracle (`runDifferentialOracle`)** that feeds the identical semantic action trace into `main` and `pr-42` side by side and diffs every state field with **zero custom assertions**.
+- **TLA+ conformance oracle + spec-guided chaos (`everystate` WASM)**: model-check a `.tla` spec in milliseconds (no Java), stream live `scout` action/fault traces into `everystate.conform()`, delta-debug non-conforming runs to 1–2 step repros, and replay broken-model counterexamples against the live preview.
 - **Preview-only & secret-redacted**: refuses plain production domains by default and recursively replaces `token`, `secret`, `cookie`, `password`, `auth`, `apiKey`, and `session` keys with `[REDACTED]`.
 
 ## Headless CLI (works against live prod right now)
@@ -24,6 +25,10 @@ node bin/scout.mjs hunt https://scout.customer0.dev/
 
 # 2. Differential lockstep oracle (main vs PR preview, zero assertions required)
 node bin/scout.mjs diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"
+
+# 3. TLA+ model check + live trace conformance + spec-guided chaos replay (everystate WASM)
+node bin/scout.mjs conform "https://scout.customer0.dev/?mode=clean"
+node bin/scout.mjs conform "https://scout.customer0.dev/"
 ```
 
 ## Drop-in preview contract

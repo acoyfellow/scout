@@ -1,7 +1,8 @@
 import { Component, Head } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Layer } from "effect"
-import { tokenizeJson, tokenizeMarkdown, tokenizeTs, type CodeToken } from "./highlight"
+import { tokenizeJson, tokenizeMarkdown, tokenizeTla, tokenizeTs, type CodeToken } from "./highlight"
+import { CHECKOUT_TLA_SOURCE } from "../../packages/scout/src/everystate"
 import {
   BridgeSubscription,
   CopyTextCmd,
@@ -10,6 +11,7 @@ import {
   InitScout,
   RunDiffCmd,
   RunHunterCmd,
+  RunSpecCmd,
   ScoutMessage,
   ScoutModel,
   getLatestCatalogReqId,
@@ -59,7 +61,11 @@ const CLI_SNIPPET = `# Fuzz any preview deploy, inject races & 500s, shrink cras
 npx @acoyfellow/scout hunt https://scout.customer0.dev/
 
 # Diff main vs PR preview in lockstep with zero custom assertions
-npx @acoyfellow/scout diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"`
+npx @acoyfellow/scout diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"
+
+# Model-check Checkout.tla + judge live preview traces via everystate conform (WASM, no Java)
+npx @acoyfellow/scout conform "https://scout.customer0.dev/?mode=clean"
+npx @acoyfellow/scout conform "https://scout.customer0.dev/"`
 
 const DROP_IN_SNIPPET = `import { mountScoutDiagnostics } from "@acoyfellow/scout"
 
@@ -561,6 +567,196 @@ const renderDiffPane = (h: H, model: ScoutModelType) => {
   )
 }
 
+const renderSpecPane = (h: H, model: ScoutModelType) => {
+  const isConforming = model.specConformStatus === "conforms"
+  const hasRun = model.specConformStatus !== null
+
+  return h.section.class("overflow-hidden rounded-xl border border-[#ded5c7] bg-white").children(
+    h.div.class("flex flex-wrap items-center justify-between gap-2 border-b border-[#ded5c7] bg-[#f7f2ea] px-4 py-2.5").children(
+      h.div.class("flex items-center gap-2").children(
+        h.span.class("font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1a1614]").children(
+          "TLA+ SPEC + CONFORMANCE ORACLE"
+        ),
+        h.span.class("rounded bg-[#e7dfd3] px-1.5 py-0.5 font-mono text-[10px] text-[#575049]").children(
+          "everystate WASM"
+        )
+      ),
+      h.button
+        .attr("type", "button")
+        .attr("data-testid", "run-spec-btn")
+        .attr("disabled", model.isRunningSpec ? "true" : undefined)
+        .on("click", ScoutMessage.ClickedRunSpec())
+        .class(
+          `cursor-pointer rounded-md px-3.5 py-1.5 font-mono text-xs font-medium text-white transition ${
+            model.isRunningSpec ? "bg-[#ea580c]/60" : "bg-[#ea580c] hover:bg-[#c2410c]"
+          }`
+        )
+        .children(model.isRunningSpec ? "Checking TLA+..." : "▶ Check Spec + Fuzz Live")
+    ),
+    h.div.class("grid grid-cols-4 divide-x divide-[#e7dfd3] border-b border-[#e7dfd3] bg-[#faf7f2] font-mono").children(
+      h.div.class("px-3 py-2").children(
+        h.div.class("text-[10px] tracking-wider text-[#8a7f74]").children("SPEC STATES"),
+        h.div.class("mt-0.5 text-sm font-semibold text-[#1a1614]").children(
+          model.specCheckStatus ? `${model.specDistinctStates} ${model.specCheckStatus.toUpperCase()}` : "—"
+        )
+      ),
+      h.div.class("px-3 py-2").children(
+        h.div.class("text-[10px] tracking-wider text-[#8a7f74]").children("LIVE TRACE"),
+        h.div
+          .class(
+            `mt-0.5 text-sm font-semibold ${
+              !hasRun ? "text-[#1a1614]" : isConforming ? "text-[#15803d]" : "text-[#b91c1c]"
+            }`
+          )
+          .children(model.specConformStatus ? model.specConformStatus.toUpperCase() : "—")
+      ),
+      h.div.class("px-3 py-2").children(
+        h.div.class("text-[10px] tracking-wider text-[#8a7f74]").children("MATCHED"),
+        h.div.class("mt-0.5 text-sm font-semibold text-[#1a1614]").children(
+          hasRun ? `${model.specMatched}/${model.specObservations}` : "—"
+        )
+      ),
+      h.div.class("px-3 py-2").children(
+        h.div.class("text-[10px] tracking-wider text-[#8a7f74]").children("SHRUNK"),
+        h.div.class("mt-0.5 text-sm font-semibold text-[#c2410c]").children(
+          model.specShrunkLabels.length > 0
+            ? `${model.specRawSteps} -> ${model.specShrunkLabels.length} step`
+            : hasRun
+              ? "0 bugs"
+              : "—"
+        )
+      )
+    ),
+    h.div.class("space-y-4 p-4").children(
+      model.specError
+        ? h.div
+            .class("rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2.5 font-mono text-xs text-[#b91c1c]")
+            .children(model.specError)
+        : h.span.class("hidden").children(),
+      !hasRun
+        ? h.div
+            .class("rounded-lg border border-dashed border-[#ded5c7] bg-[#faf7f2] px-4 py-4 font-mono text-xs leading-5 text-[#575049]")
+            .children(
+              "Runs everystate.check() on Checkout.tla in-browser (WASM, no Java), fuzzes the live preview with faults & concurrency, checks the recorded trace with everystate.conform(), and replays broken-model counterexamples against the live app. Toggle the 4 bugs on the left to watch CONFORMS vs MISMATCH."
+            )
+        : h.div.class("space-y-3").children(
+            h.div
+              .class(
+                `rounded-lg border px-3.5 py-3 font-mono text-xs ${
+                  isConforming
+                    ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]"
+                    : "border-[#fecaca] bg-[#fef2f2] text-[#991b1b]"
+                }`
+              )
+              .children(
+                h.div.class("flex flex-wrap items-center justify-between gap-2 font-semibold").children(
+                  h.span.children(
+                    isConforming
+                      ? `CONFORMS — ${model.specMatched}/${model.specObservations} live observations match Checkout.tla`
+                      : `MISMATCH at line ${model.specFailingLine ?? "?"} (${model.specMatched}/${model.specObservations} matched)`
+                  ),
+                  h.span.class("text-[10.5px] opacity-80").children(
+                    `${model.specCheckMs}ms check · ${model.specDurationMs ?? 0}ms total`
+                  )
+                ),
+                model.specMessage
+                  ? h.div.class("mt-1 text-[11px] opacity-90").children(model.specMessage)
+                  : h.span.class("hidden").children(),
+                ...model.specNearestSummary.map((line) =>
+                  h.div.class("mt-1.5 rounded bg-white/80 px-2 py-1 text-[11px] font-medium text-[#9a3412]").children(
+                    `nearest: ${line}`
+                  )
+                ),
+                model.specShrunkLabels.length > 0
+                  ? h.div.class("mt-1.5 text-[11px] text-[#7c2d12]").children(
+                      `shrunk (${model.specRawSteps} -> ${model.specShrunkLabels.length} step, ${model.specShrinkAttempts} replays): ${model.specShrunkLabels.join(" -> ")}`
+                    )
+                  : h.span.class("hidden").children()
+              ),
+            model.specGuidedRows.length > 0
+              ? h.div.class("space-y-1.5").children(
+                  h.div.class("font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8a7f74]").children(
+                    "SPEC-GUIDED CHAOS REPLAY (BROKEN .CFG -> LIVE SCOUT -> SAFE .TLA)"
+                  ),
+                  ...model.specGuidedRows.map((row) =>
+                    h.div
+                      .key(row.id)
+                      .class(
+                        `rounded-lg border px-3 py-2 font-mono text-[11px] ${
+                          row.reproducedBug
+                            ? "border-[#fed7aa] bg-[#fff4eb]/80"
+                            : "border-[#bbf7d0] bg-[#f0fdf4]/70"
+                        }`
+                      )
+                      .children(
+                        h.div.class("flex items-center justify-between gap-2").children(
+                          h.span.class("min-w-0 truncate font-medium text-[#1a1614]").children(row.label),
+                          h.span
+                            .class(
+                              `shrink-0 whitespace-nowrap font-semibold ${
+                                row.reproducedBug ? "text-[#c2410c]" : "text-[#15803d]"
+                              }`
+                            )
+                            .children(row.reproducedBug ? "REPRODUCED LIVE" : "CONFORMS (SAFE)")
+                        ),
+                        h.div.class("mt-0.5 truncate text-[10.5px] text-[#575049]").children(
+                          `replay: ${row.replayLabels.join(" -> ")}`
+                        ),
+                        h.div.class("mt-0.5 truncate text-[10.5px] text-[#78716c]").children(row.nearestSummary)
+                      )
+                  )
+                )
+              : h.span.class("hidden").children(),
+            model.specTraceRows.length > 0
+              ? h.div.class("space-y-1.5").children(
+                  h.div.class("font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8a7f74]").children(
+                    "LIVE OBSERVATION TRACE (JSONL -> EVERYSTATE CONFORM)"
+                  ),
+                  h.div
+                    .class("max-h-[165px] space-y-1 overflow-auto rounded-lg border border-[#ded5c7] bg-[#141312] p-3 font-mono text-[10.5px] leading-5")
+                    .children(
+                      ...model.specTraceRows.map((row) =>
+                        h.div
+                          .key(String(row.index))
+                          .class(
+                            `flex items-start gap-2 rounded px-1.5 py-0.5 ${
+                              row.isFailing ? "bg-[#dc2626]/25 ring-1 ring-[#f87171]/60" : ""
+                            }`
+                          )
+                          .children(
+                            h.span
+                              .class(
+                                `w-4 shrink-0 select-none text-right ${
+                                  row.isFailing ? "font-semibold text-[#fca5a5]" : "text-[#78716c]"
+                                }`
+                              )
+                              .children(String(row.index)),
+                            h.span.class("min-w-0 break-all text-[#faf7f2]").children(
+                              ...renderTokens(h, tokenizeJson(row.jsonLine))
+                            )
+                          )
+                      )
+                    )
+                )
+              : h.span.class("hidden").children()
+          ),
+      h.div.class("space-y-1.5").children(
+        h.div.class("flex items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8a7f74]").children(
+          h.span.children("CHECKOUT.TLA (SHARED DESIGN + LIVE CONFORMANCE CONTRACT)"),
+          h.button
+            .attr("type", "button")
+            .on("click", ScoutMessage.ClickedCopy({ key: "tla", text: CHECKOUT_TLA_SOURCE }))
+            .class("cursor-pointer rounded border border-[#ded5c7] bg-[#faf7f2] px-2 py-0.5 text-[10px] text-[#575049] hover:border-[#ea580c]")
+            .children(model.copiedKey === "tla" ? "Copied" : "Copy .tla")
+        ),
+        h.pre
+          .class("max-h-[210px] overflow-auto rounded-lg border border-[#ded5c7] bg-[#141312] p-3.5 font-mono text-[11px] leading-5 text-[#faf7f2]")
+          .children(...renderTokens(h, tokenizeTla(CHECKOUT_TLA_SOURCE)))
+      )
+    )
+  )
+}
+
 const ScoutAppBase = ScoutDef.make({
   init: ($) => {
     const model = initialModel()
@@ -628,6 +824,12 @@ const ScoutAppBase = ScoutDef.make({
       const next = $.evolve({ selectedTag: tag, catalogLoading: true })
       syncLatestModel(next.model)
       return next.run(FetchCatalogCmd.make({ tag, reqId }))
+    },
+
+    CatalogPending: ($, { tag }) => {
+      const next = $.evolve({ selectedTag: tag, catalogLoading: true })
+      syncLatestModel(next.model)
+      return next
     },
 
     CatalogLoaded: ($, { reqId, tag, items, error }) => {
@@ -752,6 +954,70 @@ const ScoutAppBase = ScoutDef.make({
       return next
     },
 
+    ClickedRunSpec: ($) => {
+      const next = $.evolve({
+        activeTab: "spec",
+        isRunningSpec: true,
+        specError: null
+      })
+      syncLatestModel(next.model)
+      return next.run(RunSpecCmd.make({}))
+    },
+
+    SpecFinished: (
+      $,
+      {
+        durationMs,
+        checkStatus,
+        distinctStates,
+        checkMs,
+        conformStatus,
+        matched,
+        observations,
+        failingLine,
+        message,
+        nearestSummary,
+        enabledSummary,
+        rawSteps,
+        shrunkLabels,
+        shrinkAttempts,
+        traceRows,
+        guidedRows
+      }
+    ) => {
+      const next = $.evolve({
+        isRunningSpec: false,
+        specError: null,
+        specDurationMs: durationMs,
+        specCheckStatus: checkStatus,
+        specDistinctStates: distinctStates,
+        specCheckMs: checkMs,
+        specConformStatus: conformStatus,
+        specMatched: matched,
+        specObservations: observations,
+        specFailingLine: failingLine,
+        specMessage: message,
+        specNearestSummary: nearestSummary,
+        specEnabledSummary: enabledSummary,
+        specRawSteps: rawSteps,
+        specShrunkLabels: shrunkLabels,
+        specShrinkAttempts: shrinkAttempts,
+        specTraceRows: traceRows,
+        specGuidedRows: guidedRows
+      })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    SpecFailed: ($, { error }) => {
+      const next = $.evolve({
+        isRunningSpec: false,
+        specError: error
+      })
+      syncLatestModel(next.model)
+      return next
+    },
+
     ClickedCopy: ($, { key, text }) => {
       const next = $.evolve({ copiedKey: key })
       syncLatestModel(next.model)
@@ -813,7 +1079,19 @@ const ScoutAppBase = ScoutDef.make({
                       : "text-[#575049] hover:text-[#1a1614]"
                   }`
                 )
-                .children("Diff Oracle (main vs pr-42)")
+                .children("Diff Oracle"),
+              h.button
+                .attr("type", "button")
+                .attr("data-testid", "tab-spec")
+                .on("click", ScoutMessage.SwitchedTab({ tab: "spec" }))
+                .class(
+                  `cursor-pointer rounded-md px-3 py-1.5 transition ${
+                    model.activeTab === "spec"
+                      ? "bg-[#1a1614] font-medium text-white"
+                      : "text-[#575049] hover:text-[#1a1614]"
+                  }`
+                )
+                .children("TLA+ Spec")
             )
           )
         )
@@ -821,7 +1099,11 @@ const ScoutAppBase = ScoutDef.make({
       h.main.class("mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6").children(
         h.div.class("grid gap-6 lg:grid-cols-2 lg:items-start").children(
           renderPreviewPane(h, model),
-          model.activeTab === "hunter" ? renderHunterPane(h, model) : renderDiffPane(h, model)
+          model.activeTab === "hunter"
+            ? renderHunterPane(h, model)
+            : model.activeTab === "diff"
+              ? renderDiffPane(h, model)
+              : renderSpecPane(h, model)
         ),
         h.section.class("overflow-hidden rounded-xl border border-[#ded5c7] bg-white").children(
           h.div.class("flex flex-wrap items-center justify-between gap-2 border-b border-[#ded5c7] bg-[#f7f2ea] px-4 py-2.5").children(
@@ -866,6 +1148,7 @@ const CommandHandlers = Layer.mergeAll(
   FetchCatalogCmd.layer,
   RunHunterCmd.layer,
   RunDiffCmd.layer,
+  RunSpecCmd.layer,
   CopyTextCmd.layer
 )
 

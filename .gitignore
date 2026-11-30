@@ -1,5 +1,6 @@
 node_modules/
 client/dist/
+client/public/everystate.wasm
 .shots/
 .DS_Store
 *.log

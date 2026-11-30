@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./hunter": "./src/hunter.ts",
+    "./worker": "./src/worker.ts",
+    "./everystate": "./src/everystate.ts"
   },
   "license": "MIT"
 }

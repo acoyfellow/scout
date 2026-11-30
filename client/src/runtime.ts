@@ -14,10 +14,17 @@ import {
   type HuntReport,
   type ShrunkFinding
 } from "../../packages/scout/src/hunter"
+import {
+  CHECKOUT_CONFORMANCE_PLAN,
+  CHECKOUT_TLA_SPEC,
+  initEverystateWasm,
+  runConformanceHunt,
+  runSpecGuidedChaos
+} from "../../packages/scout/src/everystate"
 
 export type FilterTag = "all" | "pro" | "security"
 export type BillingCycle = "monthly" | "annual"
-export type WorkbenchTab = "hunter" | "diff"
+export type WorkbenchTab = "hunter" | "diff" | "spec"
 
 export type CatalogItem = {
   readonly id: string
@@ -81,8 +88,27 @@ const DiffRowSchema = Schema.Struct({
   diffsJson: Schema.String
 })
 
+const SpecTraceRowSchema = Schema.Struct({
+  index: Schema.Number,
+  stepLabel: Schema.String,
+  action: Schema.NullOr(Schema.String),
+  jsonLine: Schema.String,
+  isFailing: Schema.Boolean
+})
+
+const SpecGuidedRowSchema = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  violatedName: Schema.NullOr(Schema.String),
+  modelStates: Schema.Number,
+  replayLabels: Schema.Array(Schema.String),
+  reproducedBug: Schema.Boolean,
+  liveStatus: Schema.String,
+  nearestSummary: Schema.String
+})
+
 export const ScoutModel = Schema.Struct({
-  activeTab: Schema.Literals(["hunter", "diff"]),
+  activeTab: Schema.Literals(["hunter", "diff", "spec"]),
   bugSilentPayload: Schema.Boolean,
   bugStaleRace: Schema.Boolean,
   bugSwallowed500: Schema.Boolean,
@@ -115,6 +141,24 @@ export const ScoutModel = Schema.Struct({
   diffRawSteps: Schema.Number,
   diffShrunkLabels: Schema.Array(Schema.String),
   diffSelectedStep: Schema.NullOr(Schema.Number),
+  isRunningSpec: Schema.Boolean,
+  specError: Schema.NullOr(Schema.String),
+  specDurationMs: Schema.NullOr(Schema.Number),
+  specCheckStatus: Schema.NullOr(Schema.String),
+  specDistinctStates: Schema.Number,
+  specCheckMs: Schema.Number,
+  specConformStatus: Schema.NullOr(Schema.String),
+  specMatched: Schema.Number,
+  specObservations: Schema.Number,
+  specFailingLine: Schema.NullOr(Schema.Number),
+  specMessage: Schema.NullOr(Schema.String),
+  specNearestSummary: Schema.Array(Schema.String),
+  specEnabledSummary: Schema.Array(Schema.String),
+  specRawSteps: Schema.Number,
+  specShrunkLabels: Schema.Array(Schema.String),
+  specShrinkAttempts: Schema.Number,
+  specTraceRows: Schema.Array(SpecTraceRowSchema),
+  specGuidedRows: Schema.Array(SpecGuidedRowSchema),
   copiedKey: Schema.NullOr(Schema.String),
   mountedHosts: Schema.Array(Schema.String)
 })
@@ -160,6 +204,24 @@ export const initialModel = (): ScoutModelType => {
     diffRawSteps: 0,
     diffShrunkLabels: [],
     diffSelectedStep: null,
+    isRunningSpec: false,
+    specError: null,
+    specDurationMs: null,
+    specCheckStatus: null,
+    specDistinctStates: 0,
+    specCheckMs: 0,
+    specConformStatus: null,
+    specMatched: 0,
+    specObservations: 0,
+    specFailingLine: null,
+    specMessage: null,
+    specNearestSummary: [],
+    specEnabledSummary: [],
+    specRawSteps: 0,
+    specShrunkLabels: [],
+    specShrinkAttempts: 0,
+    specTraceRows: [],
+    specGuidedRows: [],
     copiedKey: null,
     mountedHosts: []
   }
@@ -167,12 +229,13 @@ export const initialModel = (): ScoutModelType => {
 
 export const ScoutMessage = UiSchema.TaggedEnum({
   InitializedHosts: { hosts: Schema.Array(Schema.String) },
-  SwitchedTab: { tab: Schema.Literals(["hunter", "diff"]) },
+  SwitchedTab: { tab: Schema.Literals(["hunter", "diff", "spec"]) },
   ToggledBug: { bug: Schema.Literals(["silentPayload", "staleRace", "swallowed500", "doubleSubmit"]) },
   SetBilling: { cycle: Schema.Literals(["monthly", "annual"]) },
   UpdatedPromoInput: { value: Schema.String },
   AppliedCoupon: { code: Schema.String },
   SelectedFilter: { tag: Schema.Literals(["all", "pro", "security"]), reqId: Schema.Number },
+  CatalogPending: { tag: Schema.Literals(["all", "pro", "security"]) },
   CatalogLoaded: {
     reqId: Schema.Number,
     tag: Schema.Literals(["all", "pro", "security"]),
@@ -207,6 +270,26 @@ export const ScoutMessage = UiSchema.TaggedEnum({
     shrunkLabels: Schema.Array(Schema.String)
   },
   SelectedDiffRow: { stepIndex: Schema.Number },
+  ClickedRunSpec: {},
+  SpecFinished: {
+    durationMs: Schema.Number,
+    checkStatus: Schema.String,
+    distinctStates: Schema.Number,
+    checkMs: Schema.Number,
+    conformStatus: Schema.String,
+    matched: Schema.Number,
+    observations: Schema.Number,
+    failingLine: Schema.NullOr(Schema.Number),
+    message: Schema.NullOr(Schema.String),
+    nearestSummary: Schema.Array(Schema.String),
+    enabledSummary: Schema.Array(Schema.String),
+    rawSteps: Schema.Number,
+    shrunkLabels: Schema.Array(Schema.String),
+    shrinkAttempts: Schema.Number,
+    traceRows: Schema.Array(SpecTraceRowSchema),
+    guidedRows: Schema.Array(SpecGuidedRowSchema)
+  },
+  SpecFailed: { error: Schema.String },
   ClickedCopy: { key: Schema.String, text: Schema.String },
   ClearedCopy: {}
 })
@@ -497,7 +580,7 @@ export const ensureScoutMounted = (): ScoutHandle => {
           const tag: FilterTag = raw === "pro" || raw === "security" ? raw : "all"
           const myEpoch = resetEpoch
           const reqId = nextCatalogReqId()
-          dispatchBridgeMessage(ScoutMessage.SelectedFilter({ tag, reqId }))
+          dispatchBridgeMessage(ScoutMessage.CatalogPending({ tag }))
           const res = await fetchCatalog(tag)
           if (myEpoch !== resetEpoch) {
             return { discardedAcrossReset: true }
@@ -661,6 +744,95 @@ export class RunDiffCmd extends Command.Service<RunDiffCmd>()("scout/RunDiff", {
         })
       } finally {
         baseline.dispose()
+      }
+    })
+  )
+}
+
+let everystateReady = false
+
+export class RunSpecCmd extends Command.Service<RunSpecCmd>()("scout/RunSpec", {
+  success: ScoutMessage
+}) {
+  static readonly layer = this.toLayer(() =>
+    Effect.promise(async () => {
+      try {
+        if (!everystateReady) {
+          const res = await fetch("/everystate.wasm")
+          if (!res.ok) {
+            return ScoutMessage.SpecFailed({ error: `Failed to load /everystate.wasm (HTTP ${res.status})` })
+          }
+          await initEverystateWasm(res)
+          everystateReady = true
+        }
+        const handle = ensureScoutMounted()
+        const report = await runConformanceHunt(handle.callTool, CHECKOUT_TLA_SPEC, CHECKOUT_CONFORMANCE_PLAN)
+        const guided = await runSpecGuidedChaos(handle.callTool, CHECKOUT_TLA_SPEC)
+
+        const nearestSummary = report.nearest.map((n) => {
+          const diffs = n.differs
+            .map((d) => `${d.var}: spec=${JSON.stringify(d.expected)} vs live=${JSON.stringify(d.observed)}`)
+            .join("; ")
+          return `${n.action ?? "step"} -> ${diffs}`
+        })
+
+        const enabledSummary = report.enabled.slice(0, 6).map((e) => {
+          const pairs = Object.entries(e.produces)
+            .slice(0, 4)
+            .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
+            .join(", ")
+          return `${e.action}(${pairs})`
+        })
+
+        const traceRows = report.trace.map((row) => ({
+          index: row.index,
+          stepLabel: row.stepLabel,
+          action: row.observation.action ?? null,
+          jsonLine: JSON.stringify(row.observation),
+          isFailing: report.failingLine === row.index
+        }))
+
+        const guidedRows = guided.cases.map((c) => {
+          const firstNearest = c.liveNearest[0]
+          const nearestText = firstNearest
+            ? firstNearest.differs
+                .map((d) => `${d.var}: spec=${JSON.stringify(d.expected)} vs live=${JSON.stringify(d.observed)}`)
+                .join("; ")
+            : "all observations conformed to safe Checkout.tla"
+          return {
+            id: c.id,
+            label: c.label,
+            violatedName: c.brokenCheck.violatedName,
+            modelStates: c.brokenCheck.distinct,
+            replayLabels: c.replayedSteps.map((s) => s.label),
+            reproducedBug: c.reproducedBug,
+            liveStatus: c.liveConformStatus,
+            nearestSummary: nearestText
+          }
+        })
+
+        return ScoutMessage.SpecFinished({
+          durationMs: report.durationMs + guided.durationMs,
+          checkStatus: report.modelCheck.status,
+          distinctStates: report.modelCheck.distinct,
+          checkMs: report.modelCheck.durationMs,
+          conformStatus: report.status,
+          matched: report.matched,
+          observations: report.observationsCount,
+          failingLine: report.failingLine,
+          message: report.message,
+          nearestSummary,
+          enabledSummary,
+          rawSteps: report.rawSteps,
+          shrunkLabels: report.shrunkSteps.map((s) => s.label),
+          shrinkAttempts: report.shrinkAttempts,
+          traceRows,
+          guidedRows
+        })
+      } catch (err) {
+        return ScoutMessage.SpecFailed({
+          error: err instanceof Error ? err.message : String(err)
+        })
       }
     })
   )

@@ -1,19 +1,30 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs"
+import path from "node:path"
 import { defaultHuntPlan, runCoverageHunt, runDifferentialOracle } from "../packages/scout/src/hunter.ts"
+import {
+  CHECKOUT_CONFORMANCE_PLAN,
+  CHECKOUT_TLA_SPEC,
+  runConformanceHunt,
+  runSpecGuidedChaos
+} from "../packages/scout/src/everystate.ts"
 
 const args = process.argv.slice(2)
 const cmd = args[0]
 
 const usage = () => {
-  console.log(`scout — autonomous WebMCP bug hunter & differential PR oracle
+  console.log(`scout — autonomous WebMCP bug hunter, differential PR oracle & TLA+ conformance driver
 
 Usage:
   scout hunt <preview-url> [--header "Name: Value"] [--auto] [--json]
   scout diff <baseline-url> <candidate-url> [--header "Name: Value"] [--auto] [--json]
+  scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--header "Name: Value"] [--json]
 
 Examples:
   scout hunt https://scout.customer0.dev/
   scout diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"
+  scout conform "https://scout.customer0.dev/?mode=clean"
+  scout conform "https://scout.customer0.dev/"
   scout hunt https://pr-42.preview.example.com --header "cf-access-token: $TOKEN" --auto`)
 }
 
@@ -25,6 +36,8 @@ if (!cmd || cmd === "-h" || cmd === "--help") {
 const jsonMode = args.includes("--json")
 const autoMode = args.includes("--auto")
 const extraHeaders = {}
+let specFile = null
+let configFile = null
 const positional = []
 
 for (let i = 0; i < args.length; i++) {
@@ -35,6 +48,14 @@ for (let i = 0; i < args.length; i++) {
     if (colon > 0) {
       extraHeaders[raw.slice(0, colon).trim()] = raw.slice(colon + 1).trim()
     }
+    continue
+  }
+  if (arg === "--spec") {
+    specFile = args[++i] ?? null
+    continue
+  }
+  if (arg === "--config") {
+    configFile = args[++i] ?? null
     continue
   }
   if (arg.startsWith("-")) continue
@@ -171,6 +192,73 @@ try {
       }
     }
     process.exitCode = report.divergedCount > 0 ? 1 : 0
+  } else if (cmd === "conform") {
+    const url = positional[1]
+    if (!url) {
+      usage()
+      process.exit(2)
+    }
+    let bundle = CHECKOUT_TLA_SPEC
+    if (specFile) {
+      const source = readFileSync(specFile, "utf8")
+      const root = path.basename(specFile, path.extname(specFile))
+      const cfgPath = configFile ?? specFile.replace(/\.tla$/i, ".cfg")
+      const config = readFileSync(cfgPath, "utf8")
+      bundle = {
+        ...CHECKOUT_TLA_SPEC,
+        root,
+        modules: { [root]: source },
+        config,
+        brokenConfigs: []
+      }
+    }
+    const { callTool } = await openScoutPage(browser, url)
+    const report = await runConformanceHunt(callTool, bundle, CHECKOUT_CONFORMANCE_PLAN)
+    const guided = bundle.brokenConfigs && bundle.brokenConfigs.length > 0
+      ? await runSpecGuidedChaos(callTool, bundle)
+      : { durationMs: 0, cases: [] }
+
+    if (jsonMode) {
+      console.log(JSON.stringify({ conform: report, guided }, null, 2))
+    } else {
+      console.log(`\nscout conform  ${url}`)
+      console.log(
+        `  spec: ${bundle.root}.tla (${report.modelCheck.status}, ${report.modelCheck.distinct} distinct states in ${report.modelCheck.durationMs}ms)`
+      )
+      console.log(
+        `  trace: ${report.status.toUpperCase()}  matched: ${report.matched}/${report.observationsCount}  time: ${report.durationMs}ms\n`
+      )
+      if (report.status === "conforms") {
+        console.log("  PASS — live trace conforms to TLA+ spec under faults & concurrency.")
+      } else {
+        console.log(
+          `  FAIL — line ${report.failingLine ?? "?"}: ${report.message ?? report.status}`
+        )
+        for (const n of report.nearest.slice(0, 2)) {
+          const diffs = n.differs
+            .map((d) => `${d.var} is ${JSON.stringify(d.expected)} in spec, ${JSON.stringify(d.observed)} in live trace`)
+            .join("; ")
+          console.log(`    nearest ${n.action ?? "step"}: ${diffs}`)
+        }
+        if (report.shrunkSteps.length > 0) {
+          console.log(
+            `    shrunk (${report.rawSteps} -> ${report.shrunkSteps.length} step(s), ${report.shrinkAttempts} shrink replays): ${report.shrunkSteps.map((s) => s.label).join(" -> ")}`
+          )
+        }
+      }
+      if (guided.cases.length > 0) {
+        console.log(`\n  spec-guided replay (${guided.cases.length} adversarial TLA+ counterexamples, ${guided.durationMs}ms):`)
+        for (const c of guided.cases) {
+          const verdict = c.reproducedBug ? "REPRODUCED LIVE" : "CONFORMS (SAFE)"
+          console.log(
+            `    • [${verdict}] ${c.label}  (${c.replayedSteps.map((s) => s.label).join(" -> ")})`
+          )
+        }
+      }
+      console.log("")
+    }
+    const anyFailed = report.status !== "conforms" || guided.cases.some((c) => c.reproducedBug)
+    process.exitCode = anyFailed ? 1 : 0
   } else {
     usage()
     process.exit(2)

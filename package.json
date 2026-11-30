@@ -9,18 +9,20 @@
     "scout": "./bin/scout.mjs"
   },
   "scripts": {
-    "dev": "vite --config client/vite.config.ts --host 127.0.0.1 --port 5211",
-    "build": "node scripts/build-brand.mjs && vite build --config client/vite.config.ts",
+    "dev": "node scripts/copy-wasm.mjs && vite --config client/vite.config.ts --host 127.0.0.1 --port 5211",
+    "build": "node scripts/copy-wasm.mjs && node scripts/build-brand.mjs && vite build --config client/vite.config.ts",
     "build:brand": "node scripts/build-brand.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "hunt": "node bin/scout.mjs hunt",
-    "diff": "node bin/scout.mjs diff"
+    "diff": "node bin/scout.mjs diff",
+    "conform": "node bin/scout.mjs conform"
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@dec1ca9",
     "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@dec1ca9",
-    "effect": "4.1.7"
+    "effect": "4.1.7",
+    "everystate": "^0.4.4"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.18",
