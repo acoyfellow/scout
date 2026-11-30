@@ -3,6 +3,7 @@
 > Fuzz the state machine, not the pixels. Autonomous WebMCP bug hunter, chaos fault injector, counterexample shrinker, and main-vs-PR differential oracle for preview deploys.
 
 - Live arena: https://scout.customer0.dev/
+- Documentation (Diataxis): https://scout.customer0.dev/docs
 - Clean baseline target: https://scout.customer0.dev/?mode=clean
 - Source: https://github.com/acoyfellow/scout
 - License: MIT
@@ -28,4 +29,8 @@ npx @acoyfellow/scout hunt https://scout.customer0.dev/
 
 # Drive identical semantic actions into main and PR in lockstep with zero custom assertions
 npx @acoyfellow/scout diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"
+
+# Model-check TLA+ spec + verify live preview trace via everystate (WASM, no Java)
+npx @acoyfellow/scout conform "https://scout.customer0.dev/?mode=clean"
+npx @acoyfellow/scout conform "https://scout.customer0.dev/"
 ```

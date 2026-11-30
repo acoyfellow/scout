@@ -2,6 +2,7 @@ import { Component, Head } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Layer } from "effect"
 import { tokenizeJson, tokenizeMarkdown, tokenizeTla, tokenizeTs, type CodeToken } from "./highlight"
+import { DOCS_QUADRANTS, type DocsCodeBlock } from "./docs"
 import { CHECKOUT_TLA_SOURCE } from "../../packages/scout/src/everystate"
 import {
   BridgeSubscription,
@@ -57,13 +58,8 @@ const computePrices = (
   }
 }
 
-const CLI_SNIPPET = `# Fuzz any preview deploy, inject races & 500s, shrink crashes to 1-2 step repros
-npx @acoyfellow/scout hunt https://scout.customer0.dev/
-
-# Diff main vs PR preview in lockstep with zero custom assertions
+const CLI_SNIPPET = `npx @acoyfellow/scout hunt https://scout.customer0.dev/
 npx @acoyfellow/scout diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"
-
-# Model-check Checkout.tla + judge live preview traces via everystate conform (WASM, no Java)
 npx @acoyfellow/scout conform "https://scout.customer0.dev/?mode=clean"
 npx @acoyfellow/scout conform "https://scout.customer0.dev/"`
 
@@ -78,19 +74,6 @@ mountScoutDiagnostics({
     { name: "apply_coupon", description: "Apply promo", examples: [{ code: "SAVE50" }], run: ({ code }) => store.applyCoupon(code) },
     { name: "select_filter", description: "Filter add-ons", examples: [{ tag: "pro" }, { tag: "security" }], run: ({ tag }) => store.load(tag) },
     { name: "submit_checkout", description: "Submit order", examples: [{}], run: () => store.submit() }
-  ],
-  invariants: [
-    {
-      id: "checkout_total_matches_payload",
-      title: "Displayed total matches charge payload",
-      severity: "critical",
-      check: () => ({
-        ok: store.uiTotalCents === store.payloadChargeCents,
-        expected: "uiTotalCents === payloadChargeCents",
-        actual: \`\${store.uiTotalCents} vs \${store.payloadChargeCents}\`,
-        detail: "Verify discount reached payment payload"
-      })
-    }
   ]
 })`
 
@@ -99,17 +82,17 @@ const renderStateGraph = (h: H, model: ScoutModelType) => {
   if (nodes.length === 0) {
     return h.div
       .class(
-        "flex h-[156px] items-center justify-center rounded-lg border border-dashed border-[#ded5c7] bg-[#faf7f2] px-4 text-center font-mono text-xs text-[#8a7f74]"
+        "flex h-[132px] items-center justify-center rounded-lg border border-dashed border-[#e5ddd0] bg-[#faf7f2]/70 px-6 text-center text-xs text-[#8a7f74]"
       )
-      .children("Run the autonomous hunter to map visited stateHash nodes, injected fault edges, and failing states.")
+      .children("Run the fuzzer to map reachable states, inject races and 500s, and shrink failures.")
   }
 
-  const width = Math.max(520, nodes.length * 88 + 44)
-  const height = 160
+  const width = Math.max(480, nodes.length * 84 + 40)
+  const height = 140
   const posByHash = new Map<string, { x: number; y: number }>()
   nodes.forEach((node, idx) => {
-    const x = 48 + idx * 84
-    const y = idx % 2 === 0 ? 54 : 102
+    const x = 44 + idx * 80
+    const y = idx % 2 === 0 ? 48 : 92
     posByHash.set(node.hash, { x, y })
   })
 
@@ -117,28 +100,28 @@ const renderStateGraph = (h: H, model: ScoutModelType) => {
     const p1 = posByHash.get(edge.from)
     const p2 = posByHash.get(edge.to)
     if (!p1 || !p2) return null
-    const stroke = edge.triggeredFailure ? "#dc2626" : edge.isFault ? "#ea580c" : "#c7bfb4"
-    const dash = edge.isFault ? "5 4" : ""
+    const stroke = edge.triggeredFailure ? "#dc2626" : edge.isFault ? "#ea580c" : "#cfc7bc"
+    const dash = edge.isFault ? "4 4" : ""
     if (p1.x === p2.x && p1.y === p2.y) {
-      const d = `M ${p1.x - 10} ${p1.y - 16} C ${p1.x - 24} ${p1.y - 44}, ${p1.x + 24} ${p1.y - 44}, ${p1.x + 10} ${p1.y - 16}`
+      const d = `M ${p1.x - 9} ${p1.y - 14} C ${p1.x - 22} ${p1.y - 40}, ${p1.x + 22} ${p1.y - 40}, ${p1.x + 9} ${p1.y - 14}`
       return h.path
         .key(`e-${idx}`)
         .attr("d", d)
         .attr("fill", "none")
         .attr("stroke", stroke)
-        .attr("stroke-width", edge.triggeredFailure ? "2.2" : "1.5")
+        .attr("stroke-width", edge.triggeredFailure ? "2" : "1.4")
         .attr("stroke-dasharray", dash)
         .children()
     }
     const midX = Math.round((p1.x + p2.x) / 2)
-    const curveY = Math.min(p1.y, p2.y) - (idx % 2 === 0 ? 20 : -20)
+    const curveY = Math.min(p1.y, p2.y) - (idx % 2 === 0 ? 18 : -18)
     const d = `M ${p1.x} ${p1.y} Q ${midX} ${curveY} ${p2.x} ${p2.y}`
     return h.path
       .key(`e-${idx}`)
       .attr("d", d)
       .attr("fill", "none")
       .attr("stroke", stroke)
-      .attr("stroke-width", edge.triggeredFailure ? "2.2" : "1.5")
+      .attr("stroke-width", edge.triggeredFailure ? "2" : "1.4")
       .attr("stroke-dasharray", dash)
       .children()
   })
@@ -153,20 +136,18 @@ const renderStateGraph = (h: H, model: ScoutModelType) => {
       .children(
         h.div
           .class(
-            `flex h-8 w-8 items-center justify-center rounded-full border-2 font-mono text-[10px] font-semibold shadow-xs ${
+            `flex h-7 w-7 items-center justify-center rounded-full border-2 font-mono text-[10px] font-semibold ${
               hasFail
                 ? "border-[#dc2626] bg-[#fee2e2] text-[#b91c1c]"
                 : "border-[#1a1614] bg-white text-[#1a1614]"
             }`
           )
           .children(`s${node.index}`),
-        h.span.class("mt-0.5 rounded bg-[#faf7f2]/90 px-1 font-mono text-[9px] text-[#8a7f74]").children(
-          node.hash.slice(0, 6)
-        )
+        h.span.class("mt-0.5 font-mono text-[9px] text-[#8a7f74]").children(node.hash.slice(0, 6))
       )
   })
 
-  return h.div.class("overflow-x-auto rounded-lg border border-[#ded5c7] bg-[#faf7f2] p-2").children(
+  return h.div.class("overflow-x-auto rounded-lg border border-[#ebe3d7] bg-[#faf7f2]/70 p-2").children(
     h.div
       .attr("style", `width:${width}px;height:${height}px`)
       .class("relative")
@@ -182,20 +163,24 @@ const renderStateGraph = (h: H, model: ScoutModelType) => {
   )
 }
 
-const renderPreviewPane = (h: H, model: ScoutModelType) =>
-  h.section.class("min-w-0 rounded-xl border border-[#ded5c7] bg-white shadow-xs").children(
-    h.div.class("flex flex-wrap items-center justify-between gap-2 border-b border-[#ded5c7] bg-[#f7f2ea] px-4 py-2.5").children(
+const renderPreviewPane = (h: H, model: ScoutModelType) => {
+  const payloadDrifted = model.uiTotalCents !== model.payloadChargeCents
+  const filterDrifted = model.selectedTag !== model.renderedTag
+
+  return h.section.class("min-w-0 rounded-2xl border border-[#e5ddd0] bg-white").children(
+    h.div.class("flex items-center justify-between gap-3 border-b border-[#efe8dc] px-5 py-3.5").children(
       h.div.class("flex items-center gap-2 font-mono text-xs text-[#1a1614]").children(
         h.span.class("inline-block h-2 w-2 rounded-full bg-[#ea580c]").children(),
         h.span.class("font-medium").children("pr-42.acme-checkout.pages.dev")
       ),
-      h.span.class("font-mono text-[11px] text-[#575049]").children("LIVE TARGET APP")
+      h.button
+        .attr("type", "button")
+        .on("click", ScoutMessage.ResetPreview())
+        .class("cursor-pointer font-mono text-[11px] text-[#8a7f74] transition hover:text-[#1a1614]")
+        .children("Reset")
     ),
-    h.div.class("border-b border-[#ece5d9] bg-[#fcfaf6] px-4 py-2.5").children(
-      h.div.class("flex flex-wrap items-center gap-1.5").children(
-        h.span.class("mr-1 font-mono text-[10.5px] uppercase tracking-wider text-[#8a7f74]").children(
-          "Seed bugs:"
-        ),
+    h.div.class("space-y-6 p-5").children(
+      h.div.class("grid grid-cols-2 gap-1.5").children(
         (
           [
             ["silentPayload", "Silent payload", model.bugSilentPayload],
@@ -209,32 +194,30 @@ const renderPreviewPane = (h: H, model: ScoutModelType) =>
             .attr("type", "button")
             .on("click", ScoutMessage.ToggledBug({ bug: key }))
             .class(
-              `cursor-pointer rounded-full border px-2.5 py-0.5 font-mono text-[11px] transition ${
+              `cursor-pointer rounded-lg border px-2.5 py-1.5 text-left font-mono text-[11px] transition ${
                 active
-                  ? "border-[#fca5a5] bg-[#fef2f2] text-[#b91c1c]"
-                  : "border-[#ded5c7] bg-white text-[#575049]"
+                  ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
+                  : "border-[#e5ddd0] bg-[#faf7f2] text-[#78716c] hover:text-[#1a1614]"
               }`
             )
             .children(`${active ? "●" : "○"} ${label}`)
         )
-      )
-    ),
-    h.div.class("space-y-4 p-5").children(
-      h.div.class("rounded-lg border border-[#e7dfd3] bg-[#faf7f2] p-4").children(
-        h.div.class("flex flex-wrap items-start justify-between gap-3").children(
-          h.div.children(
-            h.div.class("text-sm font-semibold text-[#1a1614]").children("Pro Workspace"),
-            h.div.class("mt-1 inline-flex rounded-md border border-[#ded5c7] bg-white p-0.5 font-mono text-[11px]").children(
+      ),
+      h.div.class("space-y-4 border-t border-[#efe8dc] pt-5").children(
+        h.div.class("flex items-start justify-between gap-4").children(
+          h.div.class("space-y-2").children(
+            h.div.class("text-base font-semibold tracking-tight text-[#1a1614]").children("Pro Workspace"),
+            h.div.class("inline-flex rounded-lg border border-[#e5ddd0] bg-[#faf7f2] p-0.5 font-mono text-[11px]").children(
               (["monthly", "annual"] as const).map((cycle) =>
                 h.button
                   .key(cycle)
                   .attr("type", "button")
                   .on("click", ScoutMessage.SetBilling({ cycle }))
                   .class(
-                    `cursor-pointer rounded px-2 py-0.5 transition ${
+                    `cursor-pointer rounded-md px-2.5 py-1 transition ${
                       model.billingCycle === cycle
                         ? "bg-[#1a1614] text-white"
-                        : "text-[#575049]"
+                        : "text-[#78716c] hover:text-[#1a1614]"
                     }`
                   )
                   .children(cycle)
@@ -246,60 +229,49 @@ const renderPreviewPane = (h: H, model: ScoutModelType) =>
               .attr("data-testid", "displayed-total")
               .class("font-mono text-2xl font-semibold tracking-tight text-[#1a1614]")
               .children(formatDollars(model.uiTotalCents)),
-            h.div.class("font-mono text-[10.5px] text-[#8a7f74]").children(
-              `payload: ${formatDollars(model.payloadChargeCents)}`
-            )
+            h.div
+              .class(`mt-0.5 font-mono text-[11px] ${payloadDrifted ? "font-semibold text-[#b91c1c]" : "text-[#8a7f74]"}`)
+              .children(`payload ${formatDollars(model.payloadChargeCents)}`)
           )
         ),
-        h.div.class("mt-3 flex gap-2").children(
+        h.div.class("flex gap-2").children(
           h.input
             .attr("type", "text")
             .attr("value", model.promoInput)
-            .attr("placeholder", "Promo code (SAVE50)")
+            .attr("placeholder", "SAVE50")
             .on("input", ({ value }: { readonly value: string }) =>
               ScoutMessage.UpdatedPromoInput({ value })
             )
             .class(
-              "min-w-0 flex-1 rounded-md border border-[#ded5c7] bg-white px-3 py-1.5 font-mono text-xs text-[#1a1614] outline-none focus:border-[#ea580c]"
+              "min-w-0 flex-1 rounded-lg border border-[#e5ddd0] bg-[#faf7f2]/60 px-3 py-2 font-mono text-xs text-[#1a1614] outline-none focus:border-[#ea580c] focus:bg-white"
             ),
           h.button
             .attr("type", "button")
             .on("click", ScoutMessage.AppliedCoupon({ code: model.promoInput }))
             .class(
-              "cursor-pointer rounded-md bg-[#1a1614] px-3.5 py-1.5 font-mono text-xs font-medium text-white hover:bg-[#332c28]"
+              "cursor-pointer rounded-lg bg-[#1a1614] px-3.5 py-2 font-mono text-xs font-medium text-white transition hover:bg-[#332c28]"
             )
-            .children("Apply")
-        ),
-        h.div.class("mt-3 flex items-center justify-between gap-2 border-t border-[#e7dfd3] pt-3").children(
-          h.div.class("font-mono text-[11px] text-[#575049]").children(
-            model.appliedCoupon ? `Coupon ${model.appliedCoupon} active` : "No coupon applied"
-          ),
-          h.div.class("flex items-center gap-2").children(
-            model.submittedOrderCount > 0
-              ? h.span
-                  .class(
-                    `rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold ${
-                      model.submittedOrderCount > 1
-                        ? "bg-[#fef2f2] text-[#b91c1c]"
-                        : "bg-[#f0fdf4] text-[#15803d]"
-                    }`
-                  )
-                  .children(`orders: ${model.submittedOrderCount}`)
-              : h.span.class("hidden").children(),
-            h.button
-              .attr("type", "button")
-              .on("click", ScoutMessage.SubmittedOrder())
-              .class(
-                "cursor-pointer rounded-md border border-[#ded5c7] bg-white px-3 py-1 font-mono text-[11px] font-medium text-[#1a1614] hover:border-[#ea580c]"
-              )
-              .children("Place order")
-          )
+            .children("Apply"),
+          h.button
+            .attr("type", "button")
+            .on("click", ScoutMessage.SubmittedOrder())
+            .class(
+              "cursor-pointer rounded-lg border border-[#e5ddd0] bg-white px-3.5 py-2 font-mono text-xs font-medium text-[#1a1614] transition hover:border-[#ea580c]"
+            )
+            .children(
+              model.submittedOrderCount > 0 ? `Order (${model.submittedOrderCount})` : "Place order"
+            )
         )
       ),
-      h.div.children(
-        h.div.class("mb-2 flex flex-wrap items-center justify-between gap-2").children(
-          h.span.class("font-mono text-[11px] font-medium uppercase tracking-wider text-[#575049]").children(
-            `Add-ons (active: ${model.selectedTag} · rendered: ${model.renderedTag})`
+      h.div.class("space-y-3 border-t border-[#efe8dc] pt-5").children(
+        h.div.class("flex items-center justify-between gap-2").children(
+          h.div.class("flex items-center gap-2 text-xs font-medium text-[#575049]").children(
+            h.span.children("Add-ons"),
+            filterDrifted
+              ? h.span.class("rounded bg-[#fef2f2] px-1.5 py-0.5 font-mono text-[10px] text-[#b91c1c]").children(
+                  `stale: ${model.renderedTag}`
+                )
+              : h.span.class("hidden").children()
           ),
           h.div.class("flex gap-1").children(
             (["all", "pro", "security"] as const).map((tag) =>
@@ -308,10 +280,10 @@ const renderPreviewPane = (h: H, model: ScoutModelType) =>
                 .attr("type", "button")
                 .on("click", () => ScoutMessage.SelectedFilter({ tag, reqId: nextCatalogReqId() }))
                 .class(
-                  `cursor-pointer rounded-md border px-2.5 py-1 font-mono text-[11px] transition ${
+                  `cursor-pointer rounded-md px-2.5 py-1 font-mono text-[11px] transition ${
                     model.selectedTag === tag
-                      ? "border-[#ea580c] bg-[#ea580c] text-white"
-                      : "border-[#ded5c7] bg-white text-[#575049] hover:border-[#b5aa9d]"
+                      ? "bg-[#1a1614] text-white"
+                      : "text-[#78716c] hover:bg-[#faf7f2] hover:text-[#1a1614]"
                   }`
                 )
                 .children(tag)
@@ -320,25 +292,21 @@ const renderPreviewPane = (h: H, model: ScoutModelType) =>
         ),
         model.catalogError
           ? h.div
-              .class("rounded-lg border border-[#fca5a5] bg-[#fef2f2] px-3 py-2.5 font-mono text-xs text-[#b91c1c]")
+              .class("rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 font-mono text-xs text-[#b91c1c]")
               .children(model.catalogError)
           : model.catalogItems.length === 0
             ? h.div
-                .class("rounded-lg border border-[#e7dfd3] bg-[#faf7f2] px-3.5 py-4 text-xs text-[#575049]")
-                .children("No add-ons match this filter.")
-            : h.div.class("space-y-1.5").children(
+                .class("py-3 text-xs text-[#8a7f74]")
+                .children("No add-ons.")
+            : h.div.class("divide-y divide-[#f2ece2]").children(
                 ...model.catalogItems.map((item) =>
                   h.div
                     .key(item.id)
-                    .class(
-                      "flex items-center justify-between rounded-lg border border-[#e7dfd3] bg-white px-3 py-2 text-xs"
-                    )
+                    .class("flex items-center justify-between py-2.5 text-xs")
                     .children(
                       h.div.class("flex items-center gap-2").children(
                         h.span.class("font-medium text-[#1a1614]").children(item.name),
-                        h.span.class("rounded bg-[#f3ede3] px-1.5 py-0.5 font-mono text-[10px] text-[#575049]").children(
-                          item.tag
-                        )
+                        h.span.class("font-mono text-[10px] text-[#8a7f74]").children(item.tag)
                       ),
                       h.span.class("font-mono text-[#575049]").children(`${formatDollars(item.priceCents)}/mo`)
                     )
@@ -347,122 +315,84 @@ const renderPreviewPane = (h: H, model: ScoutModelType) =>
       )
     )
   )
+}
 
 const renderHunterPane = (h: H, model: ScoutModelType) => {
   const selected =
     model.findings.find((f) => f.fingerprint === model.selectedFindingFp) ?? model.findings[0] ?? null
 
-  return h.section.class("min-w-0 rounded-xl border border-[#ded5c7] bg-white shadow-xs").children(
-    h.div.class("flex flex-wrap items-center justify-between gap-2 border-b border-[#ded5c7] bg-[#f7f2ea] px-4 py-2.5").children(
-      h.div.class("flex items-center gap-2 font-mono text-xs").children(
-        h.span.class("font-semibold text-[#ea580c]").children("AUTONOMOUS STATE-GRAPH HUNTER"),
-        h.span.class("text-[#8a7f74]").children(
-          model.huntDurationMs !== null ? `· ${model.huntDurationMs}ms` : "· zero scripted tests"
+  return h.section.class("min-w-0 rounded-2xl border border-[#e5ddd0] bg-white").children(
+    h.div.class("flex items-center justify-between gap-3 border-b border-[#efe8dc] px-5 py-3.5").children(
+      h.div.class("min-w-0").children(
+        h.div.class("text-sm font-semibold text-[#1a1614]").children("State-Graph Fuzzer"),
+        h.div.class("mt-0.5 font-mono text-[11px] text-[#8a7f74]").children(
+          model.huntDurationMs !== null
+            ? `${model.uniqueStates} states · ${model.stepsExecuted} steps · ${model.faultsInjected} faults · ${model.huntDurationMs}ms`
+            : "Coverage · fetch chaos · delta-debug shrink"
         )
       ),
-      h.div.class("flex items-center gap-2").children(
-        h.button
-          .attr("type", "button")
-          .attr("data-testid", "run-hunt")
-          .on("click", ScoutMessage.ClickedRunHunt())
-          .class(
-            "cursor-pointer rounded-md bg-[#ea580c] px-3 py-1 font-mono text-xs font-medium text-white shadow-xs transition hover:bg-[#c2410c]"
-          )
-          .children(model.isRunningHunt ? "Hunting..." : "▶ Fuzz & Shrink"),
-        h.button
-          .attr("type", "button")
-          .on("click", ScoutMessage.ResetPreview())
-          .class(
-            "cursor-pointer rounded-md border border-[#ded5c7] bg-white px-2.5 py-1 font-mono text-xs text-[#575049] hover:border-[#b5aa9d]"
-          )
-          .children("↺")
-      )
-    ),
-    h.div.class("grid grid-cols-4 divide-x divide-[#ece5d9] border-b border-[#ece5d9] bg-[#fcfaf6] font-mono").children(
-      (
-        [
-          ["STATES", String(model.uniqueStates)],
-          ["STEPS", String(model.stepsExecuted)],
-          ["FAULTS", String(model.faultsInjected)],
-          ["BUGS SHRUNK", String(model.findings.length)]
-        ] as const
-      ).map(([label, val]) =>
-        h.div.key(label).class("px-3 py-2").children(
-          h.div.class("text-[10px] tracking-wider text-[#8a7f74]").children(label),
-          h.div
-            .class(
-              `mt-0.5 text-sm font-semibold ${
-                label === "BUGS SHRUNK" && model.findings.length > 0 ? "text-[#b91c1c]" : "text-[#1a1614]"
-              }`
-            )
-            .children(val)
+      h.button
+        .attr("type", "button")
+        .attr("data-testid", "run-hunt")
+        .on("click", ScoutMessage.ClickedRunHunt())
+        .class(
+          "shrink-0 cursor-pointer rounded-lg bg-[#ea580c] px-3.5 py-2 font-mono text-xs font-medium text-white transition hover:bg-[#c2410c]"
         )
-      )
+        .children(model.isRunningHunt ? "Hunting..." : "▶ Fuzz & Shrink")
     ),
-    h.div.class("space-y-4 p-4").children(
-      h.div.children(
-        h.div.class("mb-1.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px] text-[#575049]").children(
-          h.span.class("uppercase tracking-wider").children("Discovered State Graph (FNV-1a stateHash)"),
-          h.span.class("text-[#8a7f74]").children("dashed = chaos/race · red = invariant failed")
-        ),
-        renderStateGraph(h, model)
-      ),
+    h.div.class("space-y-5 p-5").children(
+      renderStateGraph(h, model),
       model.findings.length === 0
-        ? h.div
-            .class("rounded-lg border border-dashed border-[#ded5c7] bg-[#faf7f2] px-4 py-4 font-mono text-xs text-[#575049]")
-            .children(
-              model.huntDurationMs !== null
-                ? "All invariants held across every explored state, injected 500, stale race, and double-submit."
-                : "Click ▶ Fuzz & Shrink to explore the preview state graph, inject faults & races, and delta-debug shrink every failure."
-            )
+        ? model.huntDurationMs !== null
+          ? h.div
+              .class("rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-3 font-mono text-xs text-[#166534]")
+              .children("PASS — 0 invariant failures across all explored states and faults.")
+          : h.span.class("hidden").children()
         : h.div.class("space-y-2").children(
-            h.div.class("flex items-center justify-between font-mono text-[10.5px] uppercase tracking-wider text-[#575049]").children(
-              h.span.children("Shrunk Counterexamples (Deduplicated)"),
-              h.span.class("text-[#b91c1c]").children(`${model.findings.length} unique`)
-            ),
             ...model.findings.map((f) =>
               h.button
                 .key(f.fingerprint)
                 .attr("type", "button")
                 .on("click", ScoutMessage.SelectedFinding({ fingerprint: f.fingerprint }))
                 .class(
-                  `block w-full cursor-pointer rounded-lg border px-3 py-2.5 text-left transition ${
+                  `block w-full cursor-pointer rounded-xl border px-3.5 py-2.5 text-left transition ${
                     selected?.fingerprint === f.fingerprint
-                      ? "border-[#ea580c] bg-[#fff4eb]"
-                      : "border-[#fecaca] bg-[#fef2f2]/65 hover:border-[#ea580c]"
+                      ? "border-[#ea580c] bg-[#fff7ed]"
+                      : "border-[#efe8dc] bg-[#faf7f2]/50 hover:border-[#ded5c7]"
                   }`
                 )
                 .children(
-                  h.div.class("flex items-center justify-between gap-2 font-mono text-[11px]").children(
-                    h.span.class("min-w-0 truncate font-semibold text-[#1a1614]").children(f.invariantId),
-                    h.span.class("shrink-0 whitespace-nowrap rounded bg-[#141312] px-1.5 py-0.5 text-[10px] text-[#fb923c]").children(
-                      `${f.rawStepCount} -> ${f.shrunkStepCount} step${f.shrunkStepCount === 1 ? "" : "s"}`
+                  h.div.class("flex items-center justify-between gap-2 font-mono text-xs").children(
+                    h.span.class("min-w-0 truncate font-medium text-[#1a1614]").children(f.invariantId),
+                    h.span.class("shrink-0 whitespace-nowrap text-[11px] font-semibold text-[#c2410c]").children(
+                      `${f.rawStepCount} → ${f.shrunkStepCount} step`
                     )
                   ),
-                  h.div.class("mt-1 text-xs text-[#575049]").children(f.detail),
-                  h.div.class("mt-1.5 font-mono text-[10.5px] text-[#9a3412]").children(
-                    `repro: ${f.minimalStepLabels.join(" -> ")}`
+                  h.div.class("mt-1 truncate font-mono text-[11px] text-[#78716c]").children(
+                    f.minimalStepLabels.join(" -> ")
                   )
                 )
             )
           ),
       selected
-        ? h.div.children(
-            h.div.class("mb-1.5 flex items-center justify-between").children(
-              h.span.class("font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[#ea580c]").children(
-                `Verified Minimal Repro (${selected.shrinkAttempts} shrink replays)`
-              ),
+        ? h.div.class("border-t border-[#efe8dc] pt-4").children(
+            h.div.class("flex items-center justify-between gap-2").children(
+              h.button
+                .attr("type", "button")
+                .on("click", ScoutMessage.ToggledDisclosure({ panel: "findingTicket" }))
+                .class("cursor-pointer font-mono text-[11px] text-[#575049] hover:text-[#1a1614]")
+                .children(model.showFindingTicket ? "Hide repro ticket ▴" : "Repro ticket markdown ▾"),
               h.button
                 .attr("type", "button")
                 .on("click", ScoutMessage.ClickedCopy({ key: "finding", text: selected.markdown }))
-                .class(
-                  "cursor-pointer rounded border border-[#ded5c7] bg-white px-2.5 py-0.5 font-mono text-[10.5px] text-[#575049] hover:border-[#ea580c]"
-                )
-                .children(model.copiedKey === "finding" ? "Copied" : "Copy markdown")
+                .class("cursor-pointer font-mono text-[11px] text-[#8a7f74] hover:text-[#1a1614]")
+                .children(model.copiedKey === "finding" ? "Copied" : "Copy")
             ),
-            h.div
-              .class("max-h-[180px] overflow-auto rounded-lg border border-[#fed7aa] bg-[#fff4eb]/55 p-3 font-mono text-[11px] leading-5")
-              .children(...renderMarkdown(h, selected.markdown))
+            model.showFindingTicket
+              ? h.div
+                  .class("mt-3 max-h-[190px] overflow-auto rounded-lg border border-[#efe8dc] bg-[#faf7f2] p-3.5 font-mono text-[11px] leading-5")
+                  .children(...renderMarkdown(h, selected.markdown))
+              : h.span.class("hidden").children()
           )
         : h.span.class("hidden").children()
     )
@@ -474,15 +404,16 @@ const renderDiffPane = (h: H, model: ScoutModelType) => {
   const selectedRow =
     model.diffRows.find((r) => r.stepIndex === model.diffSelectedStep) ??
     model.diffRows.find((r) => !r.matched) ??
-    model.diffRows[0] ??
     null
 
-  return h.section.class("min-w-0 rounded-xl border border-[#ded5c7] bg-white shadow-xs").children(
-    h.div.class("flex flex-wrap items-center justify-between gap-2 border-b border-[#ded5c7] bg-[#f7f2ea] px-4 py-2.5").children(
-      h.div.class("flex items-center gap-2 font-mono text-xs").children(
-        h.span.class("font-semibold text-[#ea580c]").children("DIFFERENTIAL ORACLE · main vs pr-42"),
-        h.span.class("text-[#8a7f74]").children(
-          model.diffDurationMs !== null ? `· ${model.diffDurationMs}ms` : "· 0 custom assertions"
+  return h.section.class("min-w-0 rounded-2xl border border-[#e5ddd0] bg-white").children(
+    h.div.class("flex items-center justify-between gap-3 border-b border-[#efe8dc] px-5 py-3.5").children(
+      h.div.class("min-w-0").children(
+        h.div.class("text-sm font-semibold text-[#1a1614]").children("Diff Oracle"),
+        h.div.class("mt-0.5 font-mono text-[11px] text-[#8a7f74]").children(
+          model.diffDurationMs !== null
+            ? `${model.diffRows.length} actions · ${divergedCount} diverged · ${model.diffDurationMs}ms`
+            : "main vs pr-42 in lockstep · 0 custom assertions"
         )
       ),
       h.button
@@ -490,37 +421,15 @@ const renderDiffPane = (h: H, model: ScoutModelType) => {
         .attr("data-testid", "run-diff")
         .on("click", ScoutMessage.ClickedRunDiff())
         .class(
-          "cursor-pointer rounded-md bg-[#ea580c] px-3 py-1 font-mono text-xs font-medium text-white shadow-xs transition hover:bg-[#c2410c]"
+          "shrink-0 cursor-pointer rounded-lg bg-[#ea580c] px-3.5 py-2 font-mono text-xs font-medium text-white transition hover:bg-[#c2410c]"
         )
         .children(model.isRunningDiff ? "Diffing..." : "▶ Diff Lockstep")
     ),
-    h.div.class("grid grid-cols-3 divide-x divide-[#ece5d9] border-b border-[#ece5d9] bg-[#fcfaf6] font-mono").children(
-      h.div.class("px-3 py-2").children(
-        h.div.class("text-[10px] tracking-wider text-[#8a7f74]").children("LOCKSTEP ACTIONS"),
-        h.div.class("mt-0.5 text-sm font-semibold text-[#1a1614]").children(String(model.diffRows.length))
-      ),
-      h.div.class("px-3 py-2").children(
-        h.div.class("text-[10px] tracking-wider text-[#8a7f74]").children("DIVERGED STEPS"),
-        h.div
-          .class(`mt-0.5 text-sm font-semibold ${divergedCount > 0 ? "text-[#b91c1c]" : "text-[#15803d]"}`)
-          .children(String(divergedCount))
-      ),
-      h.div.class("px-3 py-2").children(
-        h.div.class("text-[10px] tracking-wider text-[#8a7f74]").children("SHRUNK REPRO"),
-        h.div.class("mt-0.5 text-sm font-semibold text-[#c2410c]").children(
-          model.diffShrunkLabels.length > 0
-            ? `${model.diffRawSteps} -> ${model.diffShrunkLabels.length} step`
-            : "—"
-        )
-      )
-    ),
-    h.div.class("space-y-4 p-4").children(
+    h.div.class("space-y-4 p-5").children(
       model.diffRows.length === 0
         ? h.div
-            .class("rounded-lg border border-dashed border-[#ded5c7] bg-[#faf7f2] px-4 py-6 text-center font-mono text-xs text-[#575049]")
-            .children(
-              "Click ▶ Diff Lockstep to drive the exact same actions into clean main and live pr-42 in lockstep. Catches silent state regressions with zero assertions."
-            )
+            .class("flex h-[132px] items-center justify-center rounded-lg border border-dashed border-[#e5ddd0] bg-[#faf7f2]/70 px-6 text-center text-xs text-[#8a7f74]")
+            .children("Run the same action sequence against clean main and live pr-42 to catch silent regressions.")
         : h.div.class("space-y-1.5").children(
             ...model.diffRows.map((row) =>
               h.button
@@ -528,39 +437,36 @@ const renderDiffPane = (h: H, model: ScoutModelType) => {
                 .attr("type", "button")
                 .on("click", ScoutMessage.SelectedDiffRow({ stepIndex: row.stepIndex }))
                 .class(
-                  `block w-full cursor-pointer rounded-lg border px-3 py-2 text-left font-mono text-[11px] transition ${
+                  `flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left font-mono text-[11px] transition ${
                     selectedRow?.stepIndex === row.stepIndex
-                      ? "border-[#ea580c] bg-[#fff4eb]"
+                      ? "border-[#ea580c] bg-[#fff7ed]"
                       : row.matched
-                        ? "border-[#e7dfd3] bg-[#faf7f2]/70"
-                        : "border-[#fecaca] bg-[#fef2f2]/75"
+                        ? "border-transparent bg-[#faf7f2]/70 hover:border-[#e5ddd0]"
+                        : "border-[#fecaca] bg-[#fef2f2]/70"
                   }`
                 )
                 .children(
-                  h.div.class("flex items-center justify-between gap-2").children(
-                    h.span.class("min-w-0 truncate font-medium text-[#1a1614]").children(
-                      `${String(row.stepIndex).padStart(2, "0")}. ${row.label}`
-                    ),
-                    h.span
-                      .class(
-                        `shrink-0 whitespace-nowrap font-semibold ${
-                          row.matched ? "text-[#15803d]" : "text-[#b91c1c]"
-                        }`
-                      )
-                      .children(row.matched ? "MATCH" : "DIVERGED")
+                  h.span.class("min-w-0 truncate text-[#1a1614]").children(
+                    `${String(row.stepIndex).padStart(2, "0")}. ${row.label}`
                   ),
-                  h.div.class("mt-0.5 truncate text-[10.5px] text-[#575049]").children(row.diffSummary)
+                  h.span
+                    .class(
+                      `shrink-0 whitespace-nowrap font-semibold ${
+                        row.matched ? "text-[#15803d]" : "text-[#b91c1c]"
+                      }`
+                    )
+                    .children(row.matched ? "MATCH" : "DIVERGED")
                 )
             )
           ),
       model.diffShrunkLabels.length > 0
-        ? h.div.class("rounded-lg border border-[#fed7aa] bg-[#fff4eb]/70 px-3 py-2.5 font-mono text-[11px] text-[#9a3412]").children(
-            `Minimal divergence (${model.diffRawSteps} -> ${model.diffShrunkLabels.length} step): ${model.diffShrunkLabels.join(" -> ")}`
+        ? h.div.class("rounded-lg border border-[#fed7aa] bg-[#fff7ed] px-3.5 py-2.5 font-mono text-[11px] text-[#9a3412]").children(
+            `Shrunk ${model.diffRawSteps} → ${model.diffShrunkLabels.length} step: ${model.diffShrunkLabels.join(" -> ")}`
           )
         : h.span.class("hidden").children(),
       selectedRow && !selectedRow.matched
         ? h.pre
-            .class("max-h-[190px] overflow-auto rounded-lg border border-[#ded5c7] bg-[#141312] p-3.5 font-mono text-[11px] leading-5 text-[#faf7f2]")
+            .class("max-h-[180px] overflow-auto rounded-lg bg-[#141312] p-3.5 font-mono text-[11px] leading-5 text-[#faf7f2]")
             .children(...renderTokens(h, tokenizeJson(selectedRow.diffsJson)))
         : h.span.class("hidden").children()
     )
@@ -571,14 +477,17 @@ const renderSpecPane = (h: H, model: ScoutModelType) => {
   const isConforming = model.specConformStatus === "conforms"
   const hasRun = model.specConformStatus !== null
 
-  return h.section.class("overflow-hidden rounded-xl border border-[#ded5c7] bg-white").children(
-    h.div.class("flex flex-wrap items-center justify-between gap-2 border-b border-[#ded5c7] bg-[#f7f2ea] px-4 py-2.5").children(
-      h.div.class("flex items-center gap-2").children(
-        h.span.class("font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1a1614]").children(
-          "TLA+ SPEC + CONFORMANCE ORACLE"
+  return h.section.class("min-w-0 rounded-2xl border border-[#e5ddd0] bg-white").children(
+    h.div.class("flex items-center justify-between gap-3 border-b border-[#efe8dc] px-5 py-3.5").children(
+      h.div.class("min-w-0").children(
+        h.div.class("flex items-center gap-2").children(
+          h.span.class("text-sm font-semibold text-[#1a1614]").children("TLA+ Conformance"),
+          h.span.class("font-mono text-[10.5px] text-[#8a7f74]").children("everystate WASM")
         ),
-        h.span.class("rounded bg-[#e7dfd3] px-1.5 py-0.5 font-mono text-[10px] text-[#575049]").children(
-          "everystate WASM"
+        h.div.class("mt-0.5 font-mono text-[11px] text-[#8a7f74]").children(
+          hasRun
+            ? `${model.specDistinctStates} spec states (${model.specCheckMs}ms) · ${model.specMatched}/${model.specObservations} matched · ${model.specDurationMs ?? 0}ms`
+            : "Model-check Checkout.tla + judge live fuzz traces"
         )
       ),
       h.button
@@ -587,173 +496,301 @@ const renderSpecPane = (h: H, model: ScoutModelType) => {
         .attr("disabled", model.isRunningSpec ? "true" : undefined)
         .on("click", ScoutMessage.ClickedRunSpec())
         .class(
-          `cursor-pointer rounded-md px-3.5 py-1.5 font-mono text-xs font-medium text-white transition ${
+          `shrink-0 cursor-pointer rounded-lg px-3.5 py-2 font-mono text-xs font-medium text-white transition ${
             model.isRunningSpec ? "bg-[#ea580c]/60" : "bg-[#ea580c] hover:bg-[#c2410c]"
           }`
         )
-        .children(model.isRunningSpec ? "Checking TLA+..." : "▶ Check Spec + Fuzz Live")
+        .children(model.isRunningSpec ? "Checking..." : "▶ Check & Fuzz")
     ),
-    h.div.class("grid grid-cols-4 divide-x divide-[#e7dfd3] border-b border-[#e7dfd3] bg-[#faf7f2] font-mono").children(
-      h.div.class("px-3 py-2").children(
-        h.div.class("text-[10px] tracking-wider text-[#8a7f74]").children("SPEC STATES"),
-        h.div.class("mt-0.5 text-sm font-semibold text-[#1a1614]").children(
-          model.specCheckStatus ? `${model.specDistinctStates} ${model.specCheckStatus.toUpperCase()}` : "—"
-        )
-      ),
-      h.div.class("px-3 py-2").children(
-        h.div.class("text-[10px] tracking-wider text-[#8a7f74]").children("LIVE TRACE"),
-        h.div
-          .class(
-            `mt-0.5 text-sm font-semibold ${
-              !hasRun ? "text-[#1a1614]" : isConforming ? "text-[#15803d]" : "text-[#b91c1c]"
-            }`
-          )
-          .children(model.specConformStatus ? model.specConformStatus.toUpperCase() : "—")
-      ),
-      h.div.class("px-3 py-2").children(
-        h.div.class("text-[10px] tracking-wider text-[#8a7f74]").children("MATCHED"),
-        h.div.class("mt-0.5 text-sm font-semibold text-[#1a1614]").children(
-          hasRun ? `${model.specMatched}/${model.specObservations}` : "—"
-        )
-      ),
-      h.div.class("px-3 py-2").children(
-        h.div.class("text-[10px] tracking-wider text-[#8a7f74]").children("SHRUNK"),
-        h.div.class("mt-0.5 text-sm font-semibold text-[#c2410c]").children(
-          model.specShrunkLabels.length > 0
-            ? `${model.specRawSteps} -> ${model.specShrunkLabels.length} step`
-            : hasRun
-              ? "0 bugs"
-              : "—"
-        )
-      )
-    ),
-    h.div.class("space-y-4 p-4").children(
+    h.div.class("space-y-5 p-5").children(
       model.specError
         ? h.div
-            .class("rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2.5 font-mono text-xs text-[#b91c1c]")
+            .class("rounded-xl border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 font-mono text-xs text-[#b91c1c]")
             .children(model.specError)
         : h.span.class("hidden").children(),
       !hasRun
         ? h.div
-            .class("rounded-lg border border-dashed border-[#ded5c7] bg-[#faf7f2] px-4 py-4 font-mono text-xs leading-5 text-[#575049]")
+            .class("flex h-[132px] items-center justify-center rounded-lg border border-dashed border-[#e5ddd0] bg-[#faf7f2]/70 px-6 text-center text-xs leading-5 text-[#8a7f74]")
             .children(
-              "Runs everystate.check() on Checkout.tla in-browser (WASM, no Java), fuzzes the live preview with faults & concurrency, checks the recorded trace with everystate.conform(), and replays broken-model counterexamples against the live app. Toggle the 4 bugs on the left to watch CONFORMS vs MISMATCH."
+              "Proves Checkout.tla in-browser, streams live scout transitions into everystate.conform(), and replays broken-model counterexamples."
             )
-        : h.div.class("space-y-3").children(
+        : h.div.class("space-y-4").children(
             h.div
               .class(
-                `rounded-lg border px-3.5 py-3 font-mono text-xs ${
+                `rounded-xl border px-4 py-3.5 font-mono text-xs ${
                   isConforming
                     ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]"
                     : "border-[#fecaca] bg-[#fef2f2] text-[#991b1b]"
                 }`
               )
               .children(
-                h.div.class("flex flex-wrap items-center justify-between gap-2 font-semibold").children(
-                  h.span.children(
-                    isConforming
-                      ? `CONFORMS — ${model.specMatched}/${model.specObservations} live observations match Checkout.tla`
-                      : `MISMATCH at line ${model.specFailingLine ?? "?"} (${model.specMatched}/${model.specObservations} matched)`
-                  ),
-                  h.span.class("text-[10.5px] opacity-80").children(
-                    `${model.specCheckMs}ms check · ${model.specDurationMs ?? 0}ms total`
-                  )
+                h.div.class("font-semibold").children(
+                  isConforming
+                    ? `CONFORMS — ${model.specMatched}/${model.specObservations} live transitions match Checkout.tla`
+                    : `MISMATCH at line ${model.specFailingLine ?? "?"} (${model.specMatched}/${model.specObservations} matched)`
                 ),
-                model.specMessage
-                  ? h.div.class("mt-1 text-[11px] opacity-90").children(model.specMessage)
-                  : h.span.class("hidden").children(),
                 ...model.specNearestSummary.map((line) =>
-                  h.div.class("mt-1.5 rounded bg-white/80 px-2 py-1 text-[11px] font-medium text-[#9a3412]").children(
-                    `nearest: ${line}`
-                  )
+                  h.div.class("mt-2 text-[11px] font-medium text-[#9a3412]").children(line)
                 ),
                 model.specShrunkLabels.length > 0
                   ? h.div.class("mt-1.5 text-[11px] text-[#7c2d12]").children(
-                      `shrunk (${model.specRawSteps} -> ${model.specShrunkLabels.length} step, ${model.specShrinkAttempts} replays): ${model.specShrunkLabels.join(" -> ")}`
+                      `Shrunk ${model.specRawSteps} → ${model.specShrunkLabels.length} step: ${model.specShrunkLabels.join(" -> ")}`
                     )
                   : h.span.class("hidden").children()
               ),
             model.specGuidedRows.length > 0
-              ? h.div.class("space-y-1.5").children(
-                  h.div.class("font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8a7f74]").children(
-                    "SPEC-GUIDED CHAOS REPLAY (BROKEN .CFG -> LIVE SCOUT -> SAFE .TLA)"
-                  ),
+              ? h.div.class("space-y-2").children(
+                  h.div.class("text-xs font-medium text-[#575049]").children("Spec-guided chaos replay"),
                   ...model.specGuidedRows.map((row) =>
                     h.div
                       .key(row.id)
-                      .class(
-                        `rounded-lg border px-3 py-2 font-mono text-[11px] ${
-                          row.reproducedBug
-                            ? "border-[#fed7aa] bg-[#fff4eb]/80"
-                            : "border-[#bbf7d0] bg-[#f0fdf4]/70"
-                        }`
-                      )
+                      .class("flex items-center justify-between gap-3 rounded-xl border border-[#efe8dc] bg-[#faf7f2]/60 px-3.5 py-2.5 font-mono text-[11px]")
                       .children(
-                        h.div.class("flex items-center justify-between gap-2").children(
-                          h.span.class("min-w-0 truncate font-medium text-[#1a1614]").children(row.label),
-                          h.span
-                            .class(
-                              `shrink-0 whitespace-nowrap font-semibold ${
-                                row.reproducedBug ? "text-[#c2410c]" : "text-[#15803d]"
-                              }`
-                            )
-                            .children(row.reproducedBug ? "REPRODUCED LIVE" : "CONFORMS (SAFE)")
+                        h.div.class("min-w-0").children(
+                          h.div.class("truncate font-medium text-[#1a1614]").children(row.label),
+                          h.div.class("mt-0.5 truncate text-[10.5px] text-[#78716c]").children(row.nearestSummary)
                         ),
-                        h.div.class("mt-0.5 truncate text-[10.5px] text-[#575049]").children(
-                          `replay: ${row.replayLabels.join(" -> ")}`
-                        ),
-                        h.div.class("mt-0.5 truncate text-[10.5px] text-[#78716c]").children(row.nearestSummary)
+                        h.span
+                          .class(
+                            `shrink-0 whitespace-nowrap font-semibold ${
+                              row.reproducedBug ? "text-[#c2410c]" : "text-[#15803d]"
+                            }`
+                          )
+                          .children(row.reproducedBug ? "REPRODUCED LIVE" : "CONFORMS (SAFE)")
                       )
                   )
                 )
-              : h.span.class("hidden").children(),
-            model.specTraceRows.length > 0
-              ? h.div.class("space-y-1.5").children(
-                  h.div.class("font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8a7f74]").children(
-                    "LIVE OBSERVATION TRACE (JSONL -> EVERYSTATE CONFORM)"
-                  ),
-                  h.div
-                    .class("max-h-[165px] space-y-1 overflow-auto rounded-lg border border-[#ded5c7] bg-[#141312] p-3 font-mono text-[10.5px] leading-5")
-                    .children(
-                      ...model.specTraceRows.map((row) =>
-                        h.div
-                          .key(String(row.index))
-                          .class(
-                            `flex items-start gap-2 rounded px-1.5 py-0.5 ${
-                              row.isFailing ? "bg-[#dc2626]/25 ring-1 ring-[#f87171]/60" : ""
-                            }`
-                          )
-                          .children(
-                            h.span
-                              .class(
-                                `w-4 shrink-0 select-none text-right ${
-                                  row.isFailing ? "font-semibold text-[#fca5a5]" : "text-[#78716c]"
-                                }`
-                              )
-                              .children(String(row.index)),
-                            h.span.class("min-w-0 break-all text-[#faf7f2]").children(
-                              ...renderTokens(h, tokenizeJson(row.jsonLine))
-                            )
-                          )
-                      )
-                    )
-                )
               : h.span.class("hidden").children()
           ),
-      h.div.class("space-y-1.5").children(
-        h.div.class("flex items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8a7f74]").children(
-          h.span.children("CHECKOUT.TLA (SHARED DESIGN + LIVE CONFORMANCE CONTRACT)"),
-          h.button
-            .attr("type", "button")
-            .on("click", ScoutMessage.ClickedCopy({ key: "tla", text: CHECKOUT_TLA_SOURCE }))
-            .class("cursor-pointer rounded border border-[#ded5c7] bg-[#faf7f2] px-2 py-0.5 text-[10px] text-[#575049] hover:border-[#ea580c]")
-            .children(model.copiedKey === "tla" ? "Copied" : "Copy .tla")
+      h.div.class("flex flex-wrap items-center gap-4 border-t border-[#efe8dc] pt-4 font-mono text-[11px]").children(
+        h.button
+          .attr("type", "button")
+          .on("click", ScoutMessage.ToggledDisclosure({ panel: "specSource" }))
+          .class("cursor-pointer text-[#575049] transition hover:text-[#1a1614]")
+          .children(model.showSpecSource ? "Checkout.tla ▴" : "Checkout.tla ▾"),
+        model.specTraceRows.length > 0
+          ? h.button
+              .attr("type", "button")
+              .on("click", ScoutMessage.ToggledDisclosure({ panel: "specTrace" }))
+              .class("cursor-pointer text-[#575049] transition hover:text-[#1a1614]")
+              .children(
+                model.showSpecTrace
+                  ? `JSONL trace (${model.specTraceRows.length}) ▴`
+                  : `JSONL trace (${model.specTraceRows.length}) ▾`
+              )
+          : h.span.class("hidden").children()
+      ),
+      model.showSpecTrace && model.specTraceRows.length > 0
+        ? h.div
+            .class("max-h-[170px] space-y-1 overflow-auto rounded-lg bg-[#141312] p-3 font-mono text-[10.5px] leading-5")
+            .children(
+              ...model.specTraceRows.map((row) =>
+                h.div
+                  .key(String(row.index))
+                  .class(
+                    `flex items-start gap-2 rounded px-1.5 py-0.5 ${
+                      row.isFailing ? "bg-[#dc2626]/25 ring-1 ring-[#f87171]/60" : ""
+                    }`
+                  )
+                  .children(
+                    h.span
+                      .class(
+                        `w-4 shrink-0 select-none text-right ${
+                          row.isFailing ? "font-semibold text-[#fca5a5]" : "text-[#78716c]"
+                        }`
+                      )
+                      .children(String(row.index)),
+                    h.span.class("min-w-0 break-all text-[#faf7f2]").children(
+                      ...renderTokens(h, tokenizeJson(row.jsonLine))
+                    )
+                  )
+              )
+            )
+        : h.span.class("hidden").children(),
+      model.showSpecSource
+        ? h.div.class("space-y-2").children(
+            h.div.class("flex justify-end").children(
+              h.button
+                .attr("type", "button")
+                .on("click", ScoutMessage.ClickedCopy({ key: "tla", text: CHECKOUT_TLA_SOURCE }))
+                .class("cursor-pointer font-mono text-[10.5px] text-[#8a7f74] hover:text-[#1a1614]")
+                .children(model.copiedKey === "tla" ? "Copied" : "Copy .tla")
+            ),
+            h.pre
+              .class("max-h-[220px] overflow-auto rounded-lg bg-[#141312] p-3.5 font-mono text-[11px] leading-5 text-[#faf7f2]")
+              .children(...renderTokens(h, tokenizeTla(CHECKOUT_TLA_SOURCE)))
+          )
+        : h.span.class("hidden").children()
+    )
+  )
+}
+
+const renderDocsCodeBlock = (h: H, block: DocsCodeBlock, copiedKey: string | null) =>
+  h.div.key(block.id).class("overflow-hidden rounded-xl border border-[#2a2623] bg-[#141312]").children(
+    h.div.class("flex items-center justify-between border-b border-[#2a2623] px-3.5 py-2 font-mono text-[11px]").children(
+      h.span.class("text-[#a8a29e]").children(block.label),
+      h.button
+        .attr("type", "button")
+        .on("click", ScoutMessage.ClickedCopy({ key: block.id, text: block.code }))
+        .class("cursor-pointer text-[#a8a29e] transition hover:text-white")
+        .children(copiedKey === block.id ? "Copied" : "Copy")
+    ),
+    h.pre
+      .class("overflow-x-auto px-4 py-3.5 font-mono text-xs leading-6 text-[#faf7f2]")
+      .children(
+        ...(block.lang === "ts"
+          ? renderTokens(h, tokenizeTs(block.code))
+          : block.lang === "tla"
+            ? renderTokens(h, tokenizeTla(block.code))
+            : [h.span.class(block.lang === "bash" ? "text-[#86efac]" : "text-[#e7e5e4]").children(block.code)])
+      )
+  )
+
+const renderDocsPage = (h: H, model: ScoutModelType) => {
+  const active = DOCS_QUADRANTS.find((q) => q.id === model.docsQuadrant) ?? DOCS_QUADRANTS[0]!
+
+  return h.div.class("grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start").children(
+    h.nav.class("space-y-1.5 lg:sticky lg:top-8").children(
+      h.div.class("px-3 pb-2 font-mono text-[10.5px] uppercase tracking-wider text-[#8a7f74]").children(
+        "Documentation"
+      ),
+      ...DOCS_QUADRANTS.map((q) =>
+        h.button
+          .key(q.id)
+          .attr("type", "button")
+          .attr("data-testid", `docs-nav-${q.id}`)
+          .on("click", ScoutMessage.SelectedDocsQuadrant({ quadrant: q.id }))
+          .class(
+            `block w-full cursor-pointer rounded-xl px-3 py-2.5 text-left transition ${
+              model.docsQuadrant === q.id
+                ? "bg-white font-medium text-[#1a1614] ring-1 ring-[#e5ddd0]"
+                : "text-[#575049] hover:bg-white/60 hover:text-[#1a1614]"
+            }`
+          )
+          .children(
+            h.div.class("text-sm").children(q.label),
+            h.div.class("mt-0.5 font-mono text-[10.5px] text-[#8a7f74]").children(q.subtitle)
+          )
+      ),
+      h.div.class("pt-4").children(
+        h.button
+          .attr("type", "button")
+          .on("click", ScoutMessage.SwitchedPageView({ view: "arena" }))
+          .class("cursor-pointer px-3 font-mono text-xs text-[#ea580c] transition hover:text-[#c2410c]")
+          .children("← Open live arena")
+      )
+    ),
+    h.div.class("min-w-0 space-y-6").children(
+      h.div.class("border-b border-[#ebe3d7] pb-5").children(
+        h.div.class("font-mono text-[11px] uppercase tracking-wider text-[#ea580c]").children(
+          `${active.label} · ${active.subtitle}`
         ),
-        h.pre
-          .class("max-h-[210px] overflow-auto rounded-lg border border-[#ded5c7] bg-[#141312] p-3.5 font-mono text-[11px] leading-5 text-[#faf7f2]")
-          .children(...renderTokens(h, tokenizeTla(CHECKOUT_TLA_SOURCE)))
+        h.p.class("mt-2 max-w-2xl text-sm leading-6 text-[#575049]").children(active.summary)
+      ),
+      ...active.articles.map((article) =>
+        h.article
+          .key(article.id)
+          .class("space-y-4 rounded-2xl border border-[#e5ddd0] bg-white p-6")
+          .children(
+            h.div.children(
+              h.h2.class("text-lg font-semibold tracking-tight text-[#1a1614]").children(article.title),
+              h.p.class("mt-1.5 text-sm leading-6 text-[#575049]").children(article.lead)
+            ),
+            article.steps
+              ? h.ol.class("space-y-1.5 text-sm leading-6 text-[#2f2a26]").children(
+                  ...article.steps.map((step, i) =>
+                    h.li.key(String(i)).class("rounded-lg bg-[#faf7f2] px-3.5 py-2").children(step)
+                  )
+                )
+              : h.span.class("hidden").children(),
+            article.table
+              ? h.div.class("overflow-x-auto rounded-xl border border-[#efe8dc]").children(
+                  h.table.class("w-full border-collapse text-left text-xs").children(
+                    h.thead.class("bg-[#faf7f2] font-mono text-[11px] text-[#78716c]").children(
+                      h.tr.children(
+                        ...article.table.headers.map((head) =>
+                          h.th.key(head).class("border-b border-[#efe8dc] px-3.5 py-2.5 font-medium").children(head)
+                        )
+                      )
+                    ),
+                    h.tbody.class("divide-y divide-[#f2ece2] text-[#2f2a26]").children(
+                      ...article.table.rows.map((row, idx) =>
+                        h.tr.key(String(idx)).children(
+                          ...row.map((cell, cIdx) =>
+                            h.td
+                              .key(String(cIdx))
+                              .class(
+                                `px-3.5 py-2.5 align-top ${cIdx === 0 ? "font-mono font-medium text-[#1a1614]" : ""}`
+                              )
+                              .children(cell)
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              : h.span.class("hidden").children(),
+            article.code
+              ? h.div.class("space-y-3").children(
+                  ...article.code.map((block) => renderDocsCodeBlock(h, block, model.copiedKey))
+                )
+              : h.span.class("hidden").children(),
+            article.note
+              ? h.div.class("rounded-xl border border-[#fed7aa] bg-[#fff7ed] px-4 py-3 text-xs leading-5 text-[#9a3412]").children(
+                  article.note
+                )
+              : h.span.class("hidden").children()
+          )
       )
     )
+  )
+}
+
+const renderFooterDrawer = (h: H, model: ScoutModelType) => {
+  const isOpen = model.codeDrawer !== "none"
+  const activeText = model.codeDrawer === "cli" ? CLI_SNIPPET : DROP_IN_SNIPPET
+
+  return h.footer.class("border-t border-[#ebe3d7] pt-5").children(
+    h.div.class("flex flex-wrap items-center justify-between gap-3").children(
+      h.div.class("flex items-center gap-4 font-mono text-xs").children(
+        h.button
+          .attr("type", "button")
+          .on("click", ScoutMessage.SelectedCodeDrawer({ drawer: model.codeDrawer === "cli" ? "none" : "cli" }))
+          .class(
+            `cursor-pointer transition ${
+              model.codeDrawer === "cli" ? "font-semibold text-[#ea580c]" : "text-[#78716c] hover:text-[#1a1614]"
+            }`
+          )
+          .children(model.codeDrawer === "cli" ? "CLI ▴" : "CLI ▾"),
+        h.button
+          .attr("type", "button")
+          .on("click", ScoutMessage.SelectedCodeDrawer({ drawer: model.codeDrawer === "sdk" ? "none" : "sdk" }))
+          .class(
+            `cursor-pointer transition ${
+              model.codeDrawer === "sdk" ? "font-semibold text-[#ea580c]" : "text-[#78716c] hover:text-[#1a1614]"
+            }`
+          )
+          .children(model.codeDrawer === "sdk" ? "Drop-in SDK ▴" : "Drop-in SDK ▾")
+      ),
+      isOpen
+        ? h.button
+            .attr("type", "button")
+            .on("click", ScoutMessage.ClickedCopy({ key: model.codeDrawer, text: activeText }))
+            .class("cursor-pointer font-mono text-xs text-[#78716c] transition hover:text-[#1a1614]")
+            .children(model.copiedKey === model.codeDrawer ? "Copied" : "Copy")
+        : h.span.class("font-mono text-[11px] text-[#8a7f74]").children(
+            "Preview-only · secrets redacted · zero prod overhead"
+          )
+    ),
+    model.codeDrawer === "cli"
+      ? h.pre
+          .class("mt-3 overflow-x-auto rounded-xl bg-[#141312] px-4 py-3.5 font-mono text-xs leading-6 text-[#86efac]")
+          .children(CLI_SNIPPET)
+      : model.codeDrawer === "sdk"
+        ? h.pre
+            .class("mt-3 overflow-x-auto rounded-xl bg-[#141312] p-4 font-mono text-xs leading-6 text-[#faf7f2]")
+            .children(...renderTokens(h, tokenizeTs(DROP_IN_SNIPPET)))
+        : h.span.class("hidden").children()
   )
 }
 
@@ -766,11 +803,29 @@ const ScoutAppBase = ScoutDef.make({
 
   subscriptions: () => [BridgeSubscription],
 
-  head: () => [Head.title("scout — Autonomous WebMCP bug hunter for preview deploys")],
+  head: () => [Head.title("scout — Fuzz the state machine, not the pixels.")],
 
   update: {
     InitializedHosts: ($, { hosts }) => {
       const next = $.evolve({ mountedHosts: hosts })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    SwitchedPageView: ($, { view }) => {
+      if (typeof window !== "undefined") {
+        const target = view === "docs" ? "/docs" : "/"
+        if (window.location.pathname !== target) {
+          window.history.pushState({}, "", target)
+        }
+      }
+      const next = $.evolve({ pageView: view })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    SelectedDocsQuadrant: ($, { quadrant }) => {
+      const next = $.evolve({ pageView: "docs", docsQuadrant: quadrant })
       syncLatestModel(next.model)
       return next
     },
@@ -1018,6 +1073,23 @@ const ScoutAppBase = ScoutDef.make({
       return next
     },
 
+    ToggledDisclosure: ($, { panel }) => {
+      const next =
+        panel === "specSource"
+          ? $.evolve({ showSpecSource: !$.model.showSpecSource })
+          : panel === "specTrace"
+            ? $.evolve({ showSpecTrace: !$.model.showSpecTrace })
+            : $.evolve({ showFindingTicket: !$.model.showFindingTicket })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    SelectedCodeDrawer: ($, { drawer }) => {
+      const next = $.evolve({ codeDrawer: drawer })
+      syncLatestModel(next.model)
+      return next
+    },
+
     ClickedCopy: ($, { key, text }) => {
       const next = $.evolve({ copiedKey: key })
       syncLatestModel(next.model)
@@ -1033,112 +1105,95 @@ const ScoutAppBase = ScoutDef.make({
 
   view: (h, model) =>
     h.div.class("min-h-screen bg-[#faf7f2] text-[#1a1614]").children(
-      h.header.class("border-b border-[#ded5c7] bg-[#faf7f2]/95").children(
-        h.div.class("mx-auto max-w-6xl px-4 py-6 sm:px-6").children(
-          h.div.class("flex flex-wrap items-end justify-between gap-4").children(
-            h.div.class("max-w-2xl").children(
-              h.div.class("flex items-center gap-2.5").children(
-                h.img
-                  .attr("src", "/brand/scout-mark.svg")
-                  .attr("alt", "scout")
-                  .attr("width", "26")
-                  .attr("height", "26")
-                  .class("rounded-md"),
-                h.span.class("font-mono text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ea580c]").children(
-                  "SCOUT · AUTONOMOUS WEBMCP BUG HUNTER"
-                )
-              ),
-              h.h1.class("mt-2 text-3xl font-semibold tracking-[-0.03em] text-[#1a1614] sm:text-4xl").children(
-                "Fuzz the state machine, not the pixels."
-              ),
-              h.p.class("mt-2 text-sm leading-6 text-[#575049]").children(
-                "Expose typed actions, state hashes, invariants, and fetch fault injection on preview deploys. Autonomous agents explore the state graph, inject races and 500s, diff main vs pr-42 in lockstep, and shrink crashes to minimal repros."
+      h.div.class("mx-auto max-w-5xl space-y-8 px-4 py-8 sm:px-6").children(
+        h.header.class("flex flex-wrap items-end justify-between gap-4").children(
+          h.div.children(
+            h.div.class("flex items-center gap-2.5").children(
+              h.img
+                .attr("src", "/brand/scout-mark.svg")
+                .attr("alt", "scout")
+                .attr("width", "24")
+                .attr("height", "24")
+                .class("rounded-md"),
+              h.h1.class("text-2xl font-semibold tracking-[-0.03em] text-[#1a1614]").children(
+                "scout"
               )
             ),
-            h.div.class("inline-flex rounded-lg border border-[#ded5c7] bg-white p-1 font-mono text-xs").children(
-              h.button
-                .attr("type", "button")
-                .attr("data-testid", "tab-hunter")
-                .on("click", ScoutMessage.SwitchedTab({ tab: "hunter" }))
-                .class(
-                  `cursor-pointer rounded-md px-3 py-1.5 transition ${
-                    model.activeTab === "hunter"
-                      ? "bg-[#1a1614] font-medium text-white"
-                      : "text-[#575049] hover:text-[#1a1614]"
-                  }`
-                )
-                .children("State-Graph Fuzzer"),
-              h.button
-                .attr("type", "button")
-                .attr("data-testid", "tab-diff")
-                .on("click", ScoutMessage.SwitchedTab({ tab: "diff" }))
-                .class(
-                  `cursor-pointer rounded-md px-3 py-1.5 transition ${
-                    model.activeTab === "diff"
-                      ? "bg-[#1a1614] font-medium text-white"
-                      : "text-[#575049] hover:text-[#1a1614]"
-                  }`
-                )
-                .children("Diff Oracle"),
-              h.button
-                .attr("type", "button")
-                .attr("data-testid", "tab-spec")
-                .on("click", ScoutMessage.SwitchedTab({ tab: "spec" }))
-                .class(
-                  `cursor-pointer rounded-md px-3 py-1.5 transition ${
-                    model.activeTab === "spec"
-                      ? "bg-[#1a1614] font-medium text-white"
-                      : "text-[#575049] hover:text-[#1a1614]"
-                  }`
-                )
-                .children("TLA+ Spec")
+            h.p.class("mt-1.5 text-sm text-[#78716c]").children(
+              "Fuzz preview state machines, diff PRs, and check live runs against TLA+."
             )
+          ),
+          h.div.class("flex items-center gap-2").children(
+            model.pageView === "arena"
+              ? h.div.class("inline-flex rounded-xl border border-[#e5ddd0] bg-white p-1 font-mono text-xs").children(
+                  h.button
+                    .attr("type", "button")
+                    .attr("data-testid", "tab-hunter")
+                    .on("click", ScoutMessage.SwitchedTab({ tab: "hunter" }))
+                    .class(
+                      `cursor-pointer rounded-lg px-3.5 py-1.5 transition ${
+                        model.activeTab === "hunter"
+                          ? "bg-[#1a1614] font-medium text-white"
+                          : "text-[#78716c] hover:text-[#1a1614]"
+                      }`
+                    )
+                    .children("Fuzzer"),
+                  h.button
+                    .attr("type", "button")
+                    .attr("data-testid", "tab-diff")
+                    .on("click", ScoutMessage.SwitchedTab({ tab: "diff" }))
+                    .class(
+                      `cursor-pointer rounded-lg px-3.5 py-1.5 transition ${
+                        model.activeTab === "diff"
+                          ? "bg-[#1a1614] font-medium text-white"
+                          : "text-[#78716c] hover:text-[#1a1614]"
+                      }`
+                    )
+                    .children("Diff"),
+                  h.button
+                    .attr("type", "button")
+                    .attr("data-testid", "tab-spec")
+                    .on("click", ScoutMessage.SwitchedTab({ tab: "spec" }))
+                    .class(
+                      `cursor-pointer rounded-lg px-3.5 py-1.5 transition ${
+                        model.activeTab === "spec"
+                          ? "bg-[#1a1614] font-medium text-white"
+                          : "text-[#78716c] hover:text-[#1a1614]"
+                      }`
+                    )
+                    .children("TLA+")
+                )
+              : h.span.class("hidden").children(),
+            h.button
+              .attr("type", "button")
+              .attr("data-testid", "nav-docs")
+              .on(
+                "click",
+                ScoutMessage.SwitchedPageView({ view: model.pageView === "docs" ? "arena" : "docs" })
+              )
+              .class(
+                `cursor-pointer rounded-xl border px-3.5 py-2 font-mono text-xs transition ${
+                  model.pageView === "docs"
+                    ? "border-[#1a1614] bg-[#1a1614] font-medium text-white"
+                    : "border-[#e5ddd0] bg-white text-[#575049] hover:border-[#1a1614] hover:text-[#1a1614]"
+                }`
+              )
+              .children(model.pageView === "docs" ? "Arena" : "Docs")
           )
-        )
-      ),
-      h.main.class("mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6").children(
-        h.div.class("grid gap-6 lg:grid-cols-2 lg:items-start").children(
-          renderPreviewPane(h, model),
-          model.activeTab === "hunter"
-            ? renderHunterPane(h, model)
-            : model.activeTab === "diff"
-              ? renderDiffPane(h, model)
-              : renderSpecPane(h, model)
         ),
-        h.section.class("overflow-hidden rounded-xl border border-[#ded5c7] bg-white").children(
-          h.div.class("flex flex-wrap items-center justify-between gap-2 border-b border-[#ded5c7] bg-[#f7f2ea] px-4 py-2.5").children(
-            h.span.class("font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1a1614]").children(
-              "HEADLESS CLI FOR CI & AGENT SWARMS"
-            ),
-            h.button
-              .attr("type", "button")
-              .on("click", ScoutMessage.ClickedCopy({ key: "cli", text: CLI_SNIPPET }))
-              .class(
-                "cursor-pointer rounded border border-[#ded5c7] bg-white px-2.5 py-1 font-mono text-[11px] text-[#575049] hover:border-[#ea580c]"
-              )
-              .children(model.copiedKey === "cli" ? "Copied" : "Copy commands")
-          ),
-          h.pre
-            .class("overflow-x-auto bg-[#141312] px-5 py-4 font-mono text-xs leading-6 text-[#86efac]")
-            .children(CLI_SNIPPET)
-        ),
-        h.section.class("overflow-hidden rounded-xl border border-[#ded5c7] bg-white").children(
-          h.div.class("flex flex-wrap items-center justify-between gap-2 border-b border-[#ded5c7] bg-[#f7f2ea] px-4 py-2.5").children(
-            h.span.class("font-mono text-[11px] font-semibold uppercase tracking-wider text-[#1a1614]").children(
-              "DROP-IN PREVIEW CONTRACT (STRIPPED IN PROD · SECRETS REDACTED)"
-            ),
-            h.button
-              .attr("type", "button")
-              .on("click", ScoutMessage.ClickedCopy({ key: "snippet", text: DROP_IN_SNIPPET }))
-              .class(
-                "cursor-pointer rounded border border-[#ded5c7] bg-white px-2.5 py-1 font-mono text-[11px] text-[#575049] hover:border-[#ea580c]"
-              )
-              .children(model.copiedKey === "snippet" ? "Copied" : "Copy snippet")
-          ),
-          h.pre
-            .class("overflow-x-auto bg-[#141312] p-5 font-mono text-xs leading-6 text-[#faf7f2]")
-            .children(...renderTokens(h, tokenizeTs(DROP_IN_SNIPPET)))
-        )
+        model.pageView === "docs"
+          ? renderDocsPage(h, model)
+          : h.div.class("space-y-8").children(
+              h.main.class("grid gap-6 lg:grid-cols-2 lg:items-start").children(
+                renderPreviewPane(h, model),
+                model.activeTab === "hunter"
+                  ? renderHunterPane(h, model)
+                  : model.activeTab === "diff"
+                    ? renderDiffPane(h, model)
+                    : renderSpecPane(h, model)
+              ),
+              renderFooterDrawer(h, model)
+            )
       )
     )
 })

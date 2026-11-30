@@ -23,6 +23,10 @@ export default {
       return Response.redirect(new URL("/brand/", url.origin), 302)
     }
 
+    if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) {
+      return env.ASSETS.fetch(new Request(new URL("/", url.origin), request))
+    }
+
     if (url.pathname === "/api/catalog") {
       const tag = url.searchParams.get("tag") ?? "all"
       const fail = url.searchParams.get("fail") === "1"

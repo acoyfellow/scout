@@ -108,6 +108,8 @@ const SpecGuidedRowSchema = Schema.Struct({
 })
 
 export const ScoutModel = Schema.Struct({
+  pageView: Schema.Literals(["arena", "docs"]),
+  docsQuadrant: Schema.Literals(["tutorial", "howto", "reference", "explanation"]),
   activeTab: Schema.Literals(["hunter", "diff", "spec"]),
   bugSilentPayload: Schema.Boolean,
   bugStaleRace: Schema.Boolean,
@@ -159,6 +161,10 @@ export const ScoutModel = Schema.Struct({
   specShrinkAttempts: Schema.Number,
   specTraceRows: Schema.Array(SpecTraceRowSchema),
   specGuidedRows: Schema.Array(SpecGuidedRowSchema),
+  showSpecSource: Schema.Boolean,
+  showSpecTrace: Schema.Boolean,
+  showFindingTicket: Schema.Boolean,
+  codeDrawer: Schema.Literals(["none", "cli", "sdk"]),
   copiedKey: Schema.NullOr(Schema.String),
   mountedHosts: Schema.Array(Schema.String)
 })
@@ -168,9 +174,14 @@ export type ScoutModelType = typeof ScoutModel.Type
 const isCleanMode = (): boolean =>
   typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mode") === "clean"
 
+const isDocsPath = (): boolean =>
+  typeof window !== "undefined" && window.location.pathname.startsWith("/docs")
+
 export const initialModel = (): ScoutModelType => {
   const clean = isCleanMode()
   return {
+    pageView: isDocsPath() ? "docs" : "arena",
+    docsQuadrant: "tutorial",
     activeTab: "hunter",
     bugSilentPayload: !clean,
     bugStaleRace: !clean,
@@ -222,6 +233,10 @@ export const initialModel = (): ScoutModelType => {
     specShrinkAttempts: 0,
     specTraceRows: [],
     specGuidedRows: [],
+    showSpecSource: false,
+    showSpecTrace: false,
+    showFindingTicket: false,
+    codeDrawer: "none",
     copiedKey: null,
     mountedHosts: []
   }
@@ -229,6 +244,8 @@ export const initialModel = (): ScoutModelType => {
 
 export const ScoutMessage = UiSchema.TaggedEnum({
   InitializedHosts: { hosts: Schema.Array(Schema.String) },
+  SwitchedPageView: { view: Schema.Literals(["arena", "docs"]) },
+  SelectedDocsQuadrant: { quadrant: Schema.Literals(["tutorial", "howto", "reference", "explanation"]) },
   SwitchedTab: { tab: Schema.Literals(["hunter", "diff", "spec"]) },
   ToggledBug: { bug: Schema.Literals(["silentPayload", "staleRace", "swallowed500", "doubleSubmit"]) },
   SetBilling: { cycle: Schema.Literals(["monthly", "annual"]) },
@@ -290,6 +307,8 @@ export const ScoutMessage = UiSchema.TaggedEnum({
     guidedRows: Schema.Array(SpecGuidedRowSchema)
   },
   SpecFailed: { error: Schema.String },
+  ToggledDisclosure: { panel: Schema.Literals(["specSource", "specTrace", "findingTicket"]) },
+  SelectedCodeDrawer: { drawer: Schema.Literals(["none", "cli", "sdk"]) },
   ClickedCopy: { key: Schema.String, text: Schema.String },
   ClearedCopy: {}
 })
