@@ -31,6 +31,7 @@ describe("maybeInjectScoutPreview Worker middleware", () => {
     expect(body).toContain("window.__SCOUT__")
     expect(body).toContain("no_clipped_focus_ring")
     expect(body).toContain("no_occluded_modal")
+    expect(body).toContain("no_low_contrast_controls")
     expect(body).toContain("no_silent_mutation_failure")
     expect(body).toContain("no_duplicate_fetches")
     expect(() => new Function(body)).not.toThrow()

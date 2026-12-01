@@ -270,6 +270,41 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
     return null;
   };
 
+  const relLuminance = (rgb) => {
+    const m = rgb && rgb.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
+    if (!m) return null;
+    if (m[4] !== undefined && parseFloat(m[4]) < 0.25) return null;
+    const ch = [m[1], m[2], m[3]].map((v) => {
+      const c = Number(v) / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  };
+
+  const findLowContrastControls = () => {
+    const scopeRoot = findActiveDialogRoot() || document.body;
+    const nodes = Array.from(scopeRoot.querySelectorAll("button, [role='tab'], a[href]")).slice(0, 60);
+    const bad = [];
+    for (const el of nodes) {
+      if (!isVisibleControl(el) || el.disabled) continue;
+      const text = (el.textContent || "").trim();
+      if (!text) continue;
+      const cs = getComputedStyle(el);
+      const l1 = relLuminance(cs.color);
+      let bg = cs.backgroundColor;
+      let cur = el;
+      while (cur && (!bg || bg === "rgba(0, 0, 0, 0)" || bg === "transparent")) {
+        cur = cur.parentElement;
+        if (cur) bg = getComputedStyle(cur).backgroundColor;
+      }
+      const l2 = relLuminance(bg);
+      if (l1 === null || l2 === null) continue;
+      const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      if (ratio < 3.0) bad.push(text.slice(0, 28) + " (" + ratio.toFixed(2) + ":1)");
+    }
+    return bad;
+  };
+
   const evaluateInvariants = () => {
     const checks = [];
     for (const def of customInvariants) {
@@ -369,6 +404,16 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
       detail: occludedModal
         ? "Modal '" + occludedModal.occluded + "' is open behind '" + occludedModal.blocker + "' (unreachable & traps Escape)."
         : "No occluded modal dialogs."
+    });
+    const lowContrast = findLowContrastControls();
+    checks.push({
+      id: "no_low_contrast_controls",
+      title: "Visible text buttons meet >= 3.0:1 contrast",
+      severity: "medium",
+      ok: lowContrast.length === 0,
+      expected: "All visible text controls >= 3.0:1 contrast",
+      actual: lowContrast.length === 0 ? "all controls >= 3.0:1" : lowContrast.length + " low-contrast control(s)",
+      detail: lowContrast.length === 0 ? "All sampled visible controls meet contrast floor." : "Low-contrast controls: " + lowContrast.slice(0, 4).join(", ")
     });
     return checks;
   };
