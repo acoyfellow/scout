@@ -211,6 +211,8 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
     });
   };
 
+  const controlLabel = (el) => (el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.textContent || el.tagName).trim().slice(0, 40);
+
   const findClippedFocusRing = () => {
     const el = document.activeElement;
     if (!el || el === document.body || el === document.documentElement) return null;
@@ -236,10 +238,14 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
       if (clipX || clipY) {
         const pr = cur.getBoundingClientRect();
         const pad = ringOutset - 0.5;
-        if (clipX && r.left - pr.left < pad) return { label: controlLabel(el), side: "left", clearance: Math.round(r.left - pr.left), needed: Math.ceil(ringOutset), ancestor: cur.className || cur.tagName.toLowerCase() };
-        if (clipX && pr.right - r.right < pad) return { label: controlLabel(el), side: "right", clearance: Math.round(pr.right - r.right), needed: Math.ceil(ringOutset), ancestor: cur.className || cur.tagName.toLowerCase() };
-        if (clipY && r.top - pr.top < pad) return { label: controlLabel(el), side: "top", clearance: Math.round(r.top - pr.top), needed: Math.ceil(ringOutset), ancestor: cur.className || cur.tagName.toLowerCase() };
-        if (clipY && pr.bottom - r.bottom < pad) return { label: controlLabel(el), side: "bottom", clearance: Math.round(pr.bottom - r.bottom), needed: Math.ceil(ringOutset), ancestor: cur.className || cur.tagName.toLowerCase() };
+        const leftGap = r.left - pr.left;
+        const rightGap = pr.right - r.right;
+        const topGap = r.top - pr.top;
+        const bottomGap = pr.bottom - r.bottom;
+        if (clipX && leftGap >= -1 && leftGap < pad) return { label: controlLabel(el), side: "left", clearance: Math.round(leftGap), needed: Math.ceil(ringOutset), ancestor: cur.className || cur.tagName.toLowerCase() };
+        if (clipX && rightGap >= -1 && rightGap < pad) return { label: controlLabel(el), side: "right", clearance: Math.round(rightGap), needed: Math.ceil(ringOutset), ancestor: cur.className || cur.tagName.toLowerCase() };
+        if (clipY && topGap >= -1 && topGap < pad) return { label: controlLabel(el), side: "top", clearance: Math.round(topGap), needed: Math.ceil(ringOutset), ancestor: cur.className || cur.tagName.toLowerCase() };
+        if (clipY && bottomGap >= -1 && bottomGap < pad) return { label: controlLabel(el), side: "bottom", clearance: Math.round(bottomGap), needed: Math.ceil(ringOutset), ancestor: cur.className || cur.tagName.toLowerCase() };
       }
       cur = cur.parentElement;
     }
