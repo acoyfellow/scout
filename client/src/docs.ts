@@ -121,14 +121,15 @@ mountScoutDiagnostics({
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    return maybeInjectScoutPreview(request, async () => {
-      return app.fetch(request, env)
+    const response = await app.fetch(request, env)
+    return maybeInjectScoutPreview(request, response, {
+      appName: "my-checkout"
     })
   }
 }`
           }
         ],
-        note: "On production hostnames, maybeInjectScoutPreview returns the origin response untouched and returns 404 for /__scout/auto.js."
+        note: "On production hostnames, maybeInjectScoutPreview returns the origin response byte-identical and never exposes /__scout/auto.js."
       },
       {
         id: "github-actions",
@@ -231,11 +232,32 @@ npx @acoyfellow/scout hunt https://pr-480.preview.example.com \\
             lang: "bash",
             code: `--header "Name: Value"   Repeat for auth or Cloudflare Access headers
 --auto                   Auto-discover actions from diag_actions()
+--steps <N>              Override exploration step budget
+--record <out.webm>      Capture a Chromium video of the live hunt
 --spec <file.tla>        Custom TLA+ specification for scout conform
 --config <file.cfg>      Custom TLC config for scout conform
 --json                   Emit machine-readable JSON report to stdout`
           }
         ]
+      },
+      {
+        id: "builtin-invariants",
+        title: "Built-in auto-scout invariants (9 checks)",
+        lead: "Injected automatically by /__scout/auto.js with zero app-specific code. Add domain invariants alongside them for business logic.",
+        table: {
+          headers: ["Invariant", "Severity", "What it catches"],
+          rows: [
+            ["zero_console_errors", "high", "Uncaught exceptions, unhandled promise rejections, and console.error logs"],
+            ["zero_failed_fetches", "high", "HTTP 4xx/5xx responses or dropped network calls during interaction"],
+            ["no_silent_mutation_failure", "high", "Failed POST/PUT/PATCH/DELETE calls that surface zero visible error feedback"],
+            ["no_occluded_modal", "high", "Open modal dialogs trapped behind another dialog or higher z-index layer"],
+            ["no_horizontal_overflow", "medium", "Document scrollWidth exceeding viewport innerWidth across desktop and mobile"],
+            ["no_occluded_controls", "medium", "Visible primary buttons blocked from pointer hits via elementFromPoint"],
+            ["no_clipped_focus_ring", "medium", "Focused inputs or buttons whose outline/ring is clipped by an overflow ancestor"],
+            ["no_low_contrast_controls", "medium", "Visible text buttons falling below the 3.0:1 contrast floor"],
+            ["no_duplicate_fetches", "low", "Redundant identical GET request bursts fired within a 2.5s window"]
+          ]
+        }
       },
       {
         id: "tools-ref",
@@ -292,11 +314,36 @@ npx @acoyfellow/scout hunt https://pr-480.preview.example.com \\
         table: {
           headers: ["Oracle", "What you write", "What it catches"],
           rows: [
-            ["Fuzzer (hunt)", "2-3 domain invariants", "Broken promises under faults, races, and concurrency"],
+            ["Fuzzer (hunt)", "0 lines (9 built-ins) + optional domain invariants", "Broken promises under faults, races, contrast/focus/modal traps, and concurrency"],
             ["Diff (diff)", "Nothing (0 assertions)", "Any silent state regression between main and a PR preview"],
             ["TLA+ (conform)", "One 40-line .tla spec", "Design bugs before coding + live code deviating from the spec"]
           ]
         }
+      },
+      {
+        id: "spec-reality-loop",
+        title: "The Spec ↔ Live Reality loop",
+        lead: "Model checkers alone prove paper designs; browser fuzzers alone miss cross-turn protocol invariants. Combining both in WASM closes the gap.",
+        steps: [
+          "1. Slice by promise, not file: keep each .tla spec to 4–5 contract-relevant variables (turn lifecycle, composer queue, lease ownership) so everystate checks the full state graph in ~10 ms with zero Java.",
+          "2. Prove the fix before touching code: run a broken config to confirm the counterexample exists, then verify the guarded config passes with 0 violations.",
+          "3. Replay and conform live: scout drives the live PR preview with diag_fault delays/500s, streams observed transitions into everystate.conform() with hidden=0 and stutter=false so dropped or duplicated transitions fail loud, and delta-debugs mismatches down to 1–2 steps."
+        ]
+      },
+      {
+        id: "field-report",
+        title: "Field report: 6-round dogfood sweep",
+        lead: "Measured results from running scout + everystate across a live Cloudflare Workers and Durable Objects web app over six consecutive passes.",
+        table: {
+          headers: ["Category", "Proven outcome"],
+          rows: [
+            ["Async & cross-session state bugs", "Caught remote-turn overwrite race, cross-session approval leak, and queued-message hijack across sessions (proved with TLA+ counterexamples)"],
+            ["Silent write & submit failures", "Caught unguarded HTTP 500 handlers and double-submit races across 5 views"],
+            ["Overlay, keyboard & contrast traps", "Caught Escape-trapped command palette, shortcut collision occluding modals behind drawers, clipped focus rings, and 2.58:1 low-contrast primary buttons"],
+            ["Cold-boot network efficiency", "Cut cold-boot API calls from 17 to 11 (-35%) and eliminated duplicate GET bursts across every panel"]
+          ]
+        },
+        note: "Every generic bug class discovered during the sweep was folded back into scout's built-in auto-scout invariants (4 checks -> 9 checks)."
       }
     ]
   }
