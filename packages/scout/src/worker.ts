@@ -222,7 +222,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
     const outlineOutset = ow > 0 ? Math.max(0, ow + oo) : 0;
     let shadowOutset = 0;
     if (cs.boxShadow && cs.boxShadow !== "none" && !cs.boxShadow.includes("inset")) {
-      const m = cs.boxShadow.match(/0px\s+0px\s+(\d+(?:\.\d+)?)px\s+(\d+(?:\.\d+)?)px/);
+      const m = cs.boxShadow.match(/0px\\s+0px\\s+(\\d+(?:\\.\\d+)?)px\\s+(\\d+(?:\\.\\d+)?)px/);
       if (m) shadowOutset = (parseFloat(m[1]) || 0) + (parseFloat(m[2]) || 0);
     }
     const ringOutset = Math.max(outlineOutset, shadowOutset);
@@ -304,7 +304,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
       actual: dupFetches.length + " duplicate burst(s)",
       detail: dupFetches.length === 0 ? "No duplicate GET requests within 2.5s." : "Duplicate GET bursts: " + dupFetches.slice(0, 4).join(", ")
     });
-    const failedMutations = network.filter((n) => !n.ok && n.method !== "GET" && n.method !== "HEAD" && !/\/api\/errors\b/.test(n.url));
+    const failedMutations = network.filter((n) => !n.ok && n.method !== "GET" && n.method !== "HEAD" && !/\\/api\\/errors\\b/.test(n.url));
     const hasVisibleErrorUi = Boolean(
       document.querySelector("[role='alert'], .text-bad, [data-toast-kind='error'], [data-scout-error]") ||
       /(couldn't|failed|error|unable|unavailable|retry|could not)/i.test((document.body && document.body.innerText) || "")

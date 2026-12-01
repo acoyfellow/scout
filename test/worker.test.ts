@@ -32,5 +32,6 @@ describe("maybeInjectScoutPreview Worker middleware", () => {
     expect(body).toContain("no_clipped_focus_ring")
     expect(body).toContain("no_silent_mutation_failure")
     expect(body).toContain("no_duplicate_fetches")
+    expect(() => new Function(body)).not.toThrow()
   })
 })
