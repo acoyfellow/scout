@@ -269,6 +269,24 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
       actual: dupFetches.length + " duplicate burst(s)",
       detail: dupFetches.length === 0 ? "No duplicate GET requests within 2.5s." : "Duplicate GET bursts: " + dupFetches.slice(0, 4).join(", ")
     });
+    const failedMutations = network.filter((n) => !n.ok && n.method !== "GET" && n.method !== "HEAD" && !/\/api\/errors\b/.test(n.url));
+    const hasVisibleErrorUi = Boolean(
+      document.querySelector("[role='alert'], .text-bad, [data-toast-kind='error'], [data-scout-error]") ||
+      /(couldn't|failed|error|unable|unavailable|retry|could not)/i.test((document.body && document.body.innerText) || "")
+    );
+    checks.push({
+      id: "no_silent_mutation_failure",
+      title: "Failed write mutations surface visible feedback",
+      severity: "high",
+      ok: failedMutations.length === 0 || hasVisibleErrorUi,
+      expected: "Every failed write surfaces visible error feedback",
+      actual: failedMutations.length === 0 ? "0 failed writes" : failedMutations.length + " failed write(s), visibleError=" + hasVisibleErrorUi,
+      detail: failedMutations.length === 0
+        ? "No failed write mutations."
+        : hasVisibleErrorUi
+          ? "Failed write surfaced visible feedback."
+          : "Silently swallowed failed write(s): " + failedMutations.slice(-3).map((f) => f.method + " " + f.url + " -> " + (f.status || "ERR")).join("; ")
+    });
     return checks;
   };
 
