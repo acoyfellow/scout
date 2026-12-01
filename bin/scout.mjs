@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs"
+import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import { defaultHuntPlan, runCoverageHunt, runDifferentialOracle } from "../packages/scout/src/hunter.ts"
 import {
@@ -16,9 +17,9 @@ const usage = () => {
   console.log(`scout — autonomous WebMCP bug hunter, differential PR oracle & TLA+ conformance driver
 
 Usage:
-  scout hunt <preview-url> [--header "Name: Value"] [--auto] [--json]
-  scout diff <baseline-url> <candidate-url> [--header "Name: Value"] [--auto] [--json]
-  scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--header "Name: Value"] [--json]
+  scout hunt <preview-url> [--header "Name: Value"] [--auto] [--record out.webm] [--json]
+  scout diff <baseline-url> <candidate-url> [--header "Name: Value"] [--auto] [--record out.webm] [--json]
+  scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--header "Name: Value"] [--record out.webm] [--json]
 
 Examples:
   scout hunt https://scout.customer0.dev/
@@ -38,6 +39,7 @@ const autoMode = args.includes("--auto")
 const extraHeaders = {}
 let specFile = null
 let configFile = null
+let recordFile = null
 const positional = []
 
 for (let i = 0; i < args.length; i++) {
@@ -56,6 +58,10 @@ for (let i = 0; i < args.length; i++) {
   }
   if (arg === "--config") {
     configFile = args[++i] ?? null
+    continue
+  }
+  if (arg === "--record") {
+    recordFile = args[++i] ?? null
     continue
   }
   if (arg.startsWith("-")) continue
@@ -85,22 +91,58 @@ const buildDiscoveredPlan = async (callTool) => {
   return steps
 }
 
-const openScoutPage = async (browser, url) => {
+const openScoutPage = async (browser, url, recordOut = null) => {
+  const recDir = recordOut ? path.join(os.tmpdir(), `scout-rec-${Date.now()}-${Math.random().toString(16).slice(2)}`) : null
+  if (recDir) mkdirSync(recDir, { recursive: true })
   const context = await browser.newContext({
-    viewport: { width: 1280, height: 900 },
-    extraHTTPHeaders: extraHeaders
+    viewport: { width: 1280, height: 840 },
+    extraHTTPHeaders: extraHeaders,
+    ...(recDir ? { recordVideo: { dir: recDir, size: { width: 1280, height: 840 } } } : {})
   })
   const page = await context.newPage()
+  const waitScoutReady = async () => {
+    await page.waitForFunction(() => Boolean(window.__SCOUT__ && typeof window.__SCOUT__.callTool === "function"), {
+      timeout: 12000
+    })
+  }
   await page.goto(url, { waitUntil: "networkidle" })
-  await page.waitForFunction(() => Boolean(window.__SCOUT__ && typeof window.__SCOUT__.callTool === "function"), {
-    timeout: 12000
-  })
-  const callTool = async (name, input = {}) =>
-    page.evaluate(
-      async ({ toolName, toolInput }) => window.__SCOUT__.callTool(toolName, toolInput),
-      { toolName: name, toolInput: input }
-    )
-  return { context, page, callTool }
+  await waitScoutReady()
+  const callTool = async (name, input = {}) => {
+    try {
+      const res = await page.evaluate(
+        async ({ toolName, toolInput }) => window.__SCOUT__.callTool(toolName, toolInput),
+        { toolName: name, toolInput: input }
+      )
+      if (name === "diag_action" && input?.name === "navigate") {
+        await page.waitForLoadState("networkidle").catch(() => {})
+        await waitScoutReady()
+      }
+      return res
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (msg.includes("Execution context was destroyed") || msg.includes("navigation")) {
+        await page.waitForLoadState("networkidle").catch(() => {})
+        await waitScoutReady()
+        if (name === "diag_action") return { navigated: true, url: page.url() }
+        return page.evaluate(
+          async ({ toolName, toolInput }) => window.__SCOUT__.callTool(toolName, toolInput),
+          { toolName: name, toolInput: input }
+        )
+      }
+      throw err
+    }
+  }
+  const finish = async () => {
+    const video = recordOut ? page.video() : null
+    await context.close()
+    if (video && recordOut) {
+      const rawPath = await video.path()
+      mkdirSync(path.dirname(path.resolve(recordOut)), { recursive: true })
+      copyFileSync(rawPath, recordOut)
+      if (recDir) rmSync(recDir, { recursive: true, force: true })
+    }
+  }
+  return { context, page, callTool, finish }
 }
 
 const { chromium } = await loadPlaywright()
@@ -113,7 +155,8 @@ try {
       usage()
       process.exit(2)
     }
-    const { callTool } = await openScoutPage(browser, url)
+    const session = await openScoutPage(browser, url, recordFile)
+    const { callTool } = session
     const actionsInfo = await callTool("diag_actions", {})
     const actionNames = new Set((actionsInfo.actions ?? []).map((a) => a.name))
     const hasCheckoutSuite =
@@ -123,6 +166,7 @@ try {
       actionNames.has("submit_checkout")
     const steps = hasCheckoutSuite ? defaultHuntPlan() : await buildDiscoveredPlan(callTool)
     const report = await runCoverageHunt(callTool, { steps })
+    await session.finish()
 
     if (jsonMode) {
       console.log(JSON.stringify(report, null, 2))
