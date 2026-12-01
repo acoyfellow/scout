@@ -211,6 +211,41 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
     });
   };
 
+  const findClippedFocusRing = () => {
+    const el = document.activeElement;
+    if (!el || el === document.body || el === document.documentElement) return null;
+    if (!el.matches("input, textarea, select, button, a[href], [tabindex]")) return null;
+    if (!isVisibleControl(el)) return null;
+    const cs = getComputedStyle(el);
+    const ow = cs.outlineStyle && cs.outlineStyle !== "none" ? (parseFloat(cs.outlineWidth) || 0) : 0;
+    const oo = parseFloat(cs.outlineOffset) || 0;
+    const outlineOutset = ow > 0 ? Math.max(0, ow + oo) : 0;
+    let shadowOutset = 0;
+    if (cs.boxShadow && cs.boxShadow !== "none" && !cs.boxShadow.includes("inset")) {
+      const m = cs.boxShadow.match(/0px\s+0px\s+(\d+(?:\.\d+)?)px\s+(\d+(?:\.\d+)?)px/);
+      if (m) shadowOutset = (parseFloat(m[1]) || 0) + (parseFloat(m[2]) || 0);
+    }
+    const ringOutset = Math.max(outlineOutset, shadowOutset);
+    if (ringOutset < 1.5) return null;
+    const r = el.getBoundingClientRect();
+    let cur = el.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      const pcs = getComputedStyle(cur);
+      const clipX = /hidden|auto|scroll|clip/.test(pcs.overflowX || pcs.overflow || "");
+      const clipY = /hidden|auto|scroll|clip/.test(pcs.overflowY || pcs.overflow || "");
+      if (clipX || clipY) {
+        const pr = cur.getBoundingClientRect();
+        const pad = ringOutset - 0.5;
+        if (clipX && r.left - pr.left < pad) return { label: controlLabel(el), side: "left", clearance: Math.round(r.left - pr.left), needed: Math.ceil(ringOutset), ancestor: cur.className || cur.tagName.toLowerCase() };
+        if (clipX && pr.right - r.right < pad) return { label: controlLabel(el), side: "right", clearance: Math.round(pr.right - r.right), needed: Math.ceil(ringOutset), ancestor: cur.className || cur.tagName.toLowerCase() };
+        if (clipY && r.top - pr.top < pad) return { label: controlLabel(el), side: "top", clearance: Math.round(r.top - pr.top), needed: Math.ceil(ringOutset), ancestor: cur.className || cur.tagName.toLowerCase() };
+        if (clipY && pr.bottom - r.bottom < pad) return { label: controlLabel(el), side: "bottom", clearance: Math.round(pr.bottom - r.bottom), needed: Math.ceil(ringOutset), ancestor: cur.className || cur.tagName.toLowerCase() };
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  };
+
   const evaluateInvariants = () => {
     const checks = [];
     for (const def of customInvariants) {
@@ -286,6 +321,18 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
         : hasVisibleErrorUi
           ? "Failed write surfaced visible feedback."
           : "Silently swallowed failed write(s): " + failedMutations.slice(-3).map((f) => f.method + " " + f.url + " -> " + (f.status || "ERR")).join("; ")
+    });
+    const clippedFocus = findClippedFocusRing();
+    checks.push({
+      id: "no_clipped_focus_ring",
+      title: "Focused control ring is not clipped by an overflow ancestor",
+      severity: "medium",
+      ok: !clippedFocus,
+      expected: "Focused control has room for its focus ring inside scroll/overflow containers",
+      actual: clippedFocus ? clippedFocus.label + " clipped on " + clippedFocus.side + " (" + clippedFocus.clearance + "px < " + clippedFocus.needed + "px)" : "no clipped focus ring",
+      detail: clippedFocus
+        ? "Focus ring on '" + clippedFocus.label + "' is clipped on " + clippedFocus.side + " (" + clippedFocus.clearance + "px clearance, needs " + clippedFocus.needed + "px inside " + clippedFocus.ancestor + ")."
+        : "Focused control ring is unclipped."
     });
     return checks;
   };
