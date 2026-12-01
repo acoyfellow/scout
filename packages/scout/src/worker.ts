@@ -252,6 +252,24 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
     return null;
   };
 
+  const findOccludedModal = () => {
+    const modals = Array.from(document.querySelectorAll("dialog[open], [role='dialog'][aria-modal='true']")).filter((el) => isVisibleControl(el));
+    if (modals.length <= 1) return null;
+    for (const m of modals) {
+      const r = m.getBoundingClientRect();
+      const x = Math.min(window.innerWidth - 4, Math.max(4, r.left + r.width / 2));
+      const y = Math.min(window.innerHeight - 4, Math.max(4, r.top + Math.min(24, r.height / 2)));
+      const hit = document.elementFromPoint(x, y);
+      if (hit && !m.contains(hit) && hit !== m) {
+        const blocker = hit.closest("dialog[open], [role='dialog'][aria-modal='true']");
+        if (blocker && blocker !== m && !blocker.contains(m)) {
+          return { occluded: controlLabel(m), blocker: controlLabel(blocker) };
+        }
+      }
+    }
+    return null;
+  };
+
   const evaluateInvariants = () => {
     const checks = [];
     for (const def of customInvariants) {
@@ -339,6 +357,18 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
       detail: clippedFocus
         ? "Focus ring on '" + clippedFocus.label + "' is clipped on " + clippedFocus.side + " (" + clippedFocus.clearance + "px clearance, needs " + clippedFocus.needed + "px inside " + clippedFocus.ancestor + ")."
         : "Focused control ring is unclipped."
+    });
+    const occludedModal = findOccludedModal();
+    checks.push({
+      id: "no_occluded_modal",
+      title: "No open modal is hidden behind another modal",
+      severity: "high",
+      ok: !occludedModal,
+      expected: "Every open modal dialog is reachable and not hidden behind another dialog",
+      actual: occludedModal ? "'" + occludedModal.occluded + "' occluded by '" + occludedModal.blocker + "'" : "0 occluded modals",
+      detail: occludedModal
+        ? "Modal '" + occludedModal.occluded + "' is open behind '" + occludedModal.blocker + "' (unreachable & traps Escape)."
+        : "No occluded modal dialogs."
     });
     return checks;
   };
