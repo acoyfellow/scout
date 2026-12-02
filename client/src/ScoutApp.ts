@@ -796,59 +796,112 @@ const renderFooterDrawer = (h: H, model: ScoutModelType) => {
   )
 }
 
-const renderExecutiveBrief = (h: H) =>
-  h.section.class("space-y-3 pt-1").children(
-    h.div.class("max-w-3xl space-y-2").children(
-      h.h2.class("text-3xl font-semibold leading-[1.1] tracking-[-0.03em] text-[#1a1614] sm:text-[38px]").children(
-        "Verify every PR preview before review."
-      ),
-      h.p.class("text-[15px] leading-relaxed text-[#575049]").children(
-        "Fuzz live state, diff PRs against main, and check runs against TLA+ — with zero prod overhead."
-      )
-    ),
-    h.div.class("flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] text-[#78716c]").children(
-      h.span.class("text-[#1a1614]").children("PR Preview"),
-      h.span.class("text-[#c4b9ab]").children("→"),
-      h.span.class("text-[#1a1614]").children("HTMLRewriter"),
-      h.span.class("text-[#c4b9ab]").children("→"),
-      h.span.class("text-[#1a1614]").children("WebMCP"),
-      h.span.class("text-[#c4b9ab]").children("→"),
-      h.span.class("text-[#c2410c]").children("Fuzzer · Diff · TLA+"),
-      h.span.class("text-[#c4b9ab]").children("→"),
-      h.span.class("text-[#1a1614]").children("1–2 step repro")
-    )
-  )
+const QUICK_CMD = `npx @acoyfellow/scout hunt https://pr-42.your-app.pages.dev --auto`
 
-const renderProofStrip = (h: H) => {
-  const items = [
+const renderExecutiveBrief = (h: H, model: ScoutModelType) => {
+  const steps = [
     {
-      title: "Zero prod overhead",
-      body: "Middleware injects on preview hosts only. Production HTML stays byte-identical and secrets redact automatically."
+      num: "01",
+      title: "Add once to previews",
+      body: "Wrap your Worker with maybeInjectScoutPreview. Production HTML stays untouched; PR previews expose WebMCP diagnostics."
     },
     {
-      title: "Three deterministic oracles",
-      body: "Fuzz with 9 built-in checks, lockstep-diff PRs with zero assertions, or verify live traces against TLA+ in WASM."
+      num: "02",
+      title: "Run in CI or from an agent",
+      body: "Point the CLI at any PR preview URL in GitHub Actions or your coding agent loop. Pass Access headers if it's private."
     },
     {
-      title: "Field-proven on Workers",
-      body: "20+ real bugs caught across 6 sweeps of a production Workers app, cutting cold-boot API calls by 35%."
+      num: "03",
+      title: "Fix from a 1–2 step repro",
+      body: "Failures exit 1 with a shrunk repro sequence and issue ticket — before a human ever clicks the preview."
     }
   ]
 
-  return h.section.class("grid gap-6 border-t border-[#e5ddd0] pt-6 md:grid-cols-3").children(
-    ...items.map((item) =>
-      h.div.key(item.title).class("space-y-1.5").children(
-        h.h3.class("text-[13px] font-semibold text-[#1a1614]").children(item.title),
-        h.p.class("text-xs leading-relaxed text-[#78716c]").children(item.body)
+  const whenRows = [
+    {
+      goal: "Catch crashes, silent 500s, modal/focus/contrast bugs",
+      cmd: "scout hunt <pr-url> --auto",
+      effort: "0 lines"
+    },
+    {
+      goal: "Check a PR didn't regress behavior vs main",
+      cmd: "scout diff <main-url> <pr-url>",
+      effort: "0 tests"
+    },
+    {
+      goal: "Verify live behavior against a state-machine contract",
+      cmd: "scout conform <pr-url> --spec App.tla",
+      effort: "1 .tla file"
+    }
+  ]
+
+  return h.section.class("space-y-8 pt-2").children(
+    h.div.class("max-w-3xl space-y-4").children(
+      h.h2.class("text-3xl font-semibold leading-[1.1] tracking-[-0.03em] text-[#1a1614] sm:text-[38px]").children(
+        "Catch broken UI state on every PR preview."
+      ),
+      h.p.class("max-w-2xl text-[15px] leading-relaxed text-[#575049]").children(
+        "A CLI and preview-only Worker middleware for CI and coding agents. It fuzzes live apps under faults, diffs PRs against main, and checks traces against TLA+."
+      ),
+      h.div.class("flex max-w-2xl items-center justify-between gap-3 rounded-xl border border-[#e5ddd0] bg-[#141312] px-4 py-2.5 font-mono text-xs text-[#faf7f2]").children(
+        h.code.class("min-w-0 truncate text-[#86efac]").children(QUICK_CMD),
+        h.button
+          .attr("type", "button")
+          .on("click", ScoutMessage.ClickedCopy({ key: "hero-cmd", text: QUICK_CMD }))
+          .class("shrink-0 cursor-pointer rounded-md bg-white/10 px-2.5 py-1 text-[11px] text-[#faf7f2] transition hover:bg-white/20")
+          .children(model.copiedKey === "hero-cmd" ? "Copied" : "Copy")
+      )
+    ),
+    h.div.class("grid gap-6 border-t border-[#e5ddd0] pt-6 md:grid-cols-3").children(
+      ...steps.map((s) =>
+        h.div.key(s.num).class("space-y-1.5").children(
+          h.div.class("font-mono text-[11px] font-semibold text-[#c2410c]").children(s.num),
+          h.h3.class("text-sm font-semibold text-[#1a1614]").children(s.title),
+          h.p.class("text-xs leading-relaxed text-[#78716c]").children(s.body)
+        )
+      )
+    ),
+    h.div.class("space-y-2.5").children(
+      h.div.class("flex items-baseline justify-between gap-2").children(
+        h.h3.class("text-xs font-semibold uppercase tracking-[0.08em] text-[#78716c]").children(
+          "When to use which command"
+        ),
+        h.button
+          .attr("type", "button")
+          .on("click", ScoutMessage.SwitchedPageView({ view: "docs" }))
+          .class("cursor-pointer font-mono text-xs text-[#c2410c] hover:underline")
+          .children("Full CI & Worker setup →")
+      ),
+      h.div.class("overflow-hidden rounded-xl border border-[#e5ddd0] bg-white").children(
+        h.div.class("divide-y divide-[#efe8dc]").children(
+          ...whenRows.map((row) =>
+            h.div
+              .key(row.cmd)
+              .class("grid gap-1 px-4 py-3 text-xs sm:grid-cols-[1fr_auto_auto] sm:items-center sm:gap-4")
+              .children(
+                h.span.class("text-[#1a1614]").children(row.goal),
+                h.code.class("font-mono text-[11px] text-[#c2410c]").children(row.cmd),
+                h.span.class("font-mono text-[11px] text-[#78716c] sm:w-20 sm:text-right").children(row.effort)
+              )
+          )
+        )
       )
     )
   )
 }
 
 const renderDemoBar = (h: H, model: ScoutModelType) =>
-  h.div.attr("id", "demo").class("flex flex-wrap items-center justify-between gap-3 pt-1").children(
-    h.p.class("font-mono text-xs text-[#78716c]").children(
-      "Toggle bugs on the preview, then run an oracle."
+  h.div.attr("id", "demo").class("flex flex-wrap items-end justify-between gap-3 border-t border-[#e5ddd0] pt-8").children(
+    h.div.class("space-y-1").children(
+      h.div.class("font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[#c2410c]").children(
+        "Live sandbox"
+      ),
+      h.h3.class("text-base font-semibold tracking-[-0.02em] text-[#1a1614]").children(
+        "Watch what scout catches on a sample PR preview"
+      ),
+      h.p.class("text-xs text-[#78716c]").children(
+        "In production you run the CLI in CI. Here, the same engine runs in-browser against a sample checkout with 4 planted bugs."
+      )
     ),
     h.div.class("inline-flex rounded-xl border border-[#e5ddd0] bg-white p-1 font-mono text-xs").children(
       h.button
@@ -1228,7 +1281,7 @@ const ScoutAppBase = ScoutDef.make({
                     : "border-[#e5ddd0] bg-white text-[#575049] hover:border-[#1a1614] hover:text-[#1a1614]"
                 }`
               )
-              .children("Demo"),
+              .children("Overview"),
             h.button
               .attr("type", "button")
               .attr("data-testid", "nav-docs")
@@ -1253,8 +1306,8 @@ const ScoutAppBase = ScoutDef.make({
         ),
         model.pageView === "docs"
           ? renderDocsPage(h, model)
-          : h.div.class("space-y-6").children(
-              renderExecutiveBrief(h),
+          : h.div.class("space-y-8").children(
+              renderExecutiveBrief(h, model),
               renderDemoBar(h, model),
               h.main.class("grid gap-6 lg:grid-cols-2 lg:items-start").children(
                 renderPreviewPane(h, model),
@@ -1264,7 +1317,6 @@ const ScoutAppBase = ScoutDef.make({
                     ? renderDiffPane(h, model)
                     : renderSpecPane(h, model)
               ),
-              renderProofStrip(h),
               renderFooterDrawer(h, model)
             )
       )
