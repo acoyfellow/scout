@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { defaultHuntPlan, runCoverageHunt, runDifferentialOracle } from "../packages/scout/src/hunter.ts"
+import { renderAutoScoutScript } from "../packages/scout/src/worker.ts"
 import {
   CHECKOUT_CONFORMANCE_PLAN,
   CHECKOUT_TLA_SPEC,
@@ -17,16 +18,19 @@ const usage = () => {
   console.log(`scout — autonomous WebMCP bug hunter, differential PR oracle & TLA+ conformance driver
 
 Usage:
-  scout hunt <preview-url> [--header "Name: Value"] [--auto] [--record out.webm] [--json]
-  scout diff <baseline-url> <candidate-url> [--header "Name: Value"] [--auto] [--record out.webm] [--json]
-  scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--header "Name: Value"] [--record out.webm] [--json]
+  scout hunt <preview-url> [--inject] [--auto] [--steps N] [--header "Name: Value"] [--header-env "Name: ENV_VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
+  scout diff <baseline-url> <candidate-url> [--inject] [--auto] [--steps N] [--header "Name: Value"] [--header-env "Name: ENV_VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
+  scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--header "Name: Value"] [--header-env "Name: ENV_VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
+
+Env auth (avoids secrets in argv / ps):
+  SCOUT_CF_ACCESS_TOKEN              Sent as cf-access-token header
+  CF_ACCESS_CLIENT_ID / _SECRET      Sent as CF-Access-Client-Id / CF-Access-Client-Secret
 
 Examples:
   scout hunt https://scout.customer0.dev/
+  SCOUT_CF_ACCESS_TOKEN="$(cloudflared access token --app https://pr-42.preview.example.com)" scout hunt https://pr-42.preview.example.com --inject --auto
   scout diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"
-  scout conform "https://scout.customer0.dev/?mode=clean"
-  scout conform "https://scout.customer0.dev/"
-  scout hunt https://pr-42.preview.example.com --header "cf-access-token: $TOKEN" --auto`)
+  scout conform "https://scout.customer0.dev/?mode=clean"`)
 }
 
 if (!cmd || cmd === "-h" || cmd === "--help") {
@@ -36,10 +40,21 @@ if (!cmd || cmd === "-h" || cmd === "--help") {
 
 const jsonMode = args.includes("--json")
 const autoMode = args.includes("--auto")
+const injectMode = args.includes("--inject")
 const extraHeaders = {}
+if (process.env.SCOUT_CF_ACCESS_TOKEN) {
+  extraHeaders["cf-access-token"] = process.env.SCOUT_CF_ACCESS_TOKEN
+}
+if (process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET) {
+  extraHeaders["CF-Access-Client-Id"] = process.env.CF_ACCESS_CLIENT_ID
+  extraHeaders["CF-Access-Client-Secret"] = process.env.CF_ACCESS_CLIENT_SECRET
+}
 let specFile = null
 let configFile = null
 let recordFile = null
+let storageStateFile = null
+let cdpUrl = null
+let maxSteps = null
 const positional = []
 
 for (let i = 0; i < args.length; i++) {
@@ -49,6 +64,17 @@ for (let i = 0; i < args.length; i++) {
     const colon = raw.indexOf(":")
     if (colon > 0) {
       extraHeaders[raw.slice(0, colon).trim()] = raw.slice(colon + 1).trim()
+    }
+    continue
+  }
+  if (arg === "--header-env") {
+    const raw = args[++i] ?? ""
+    const colon = raw.indexOf(":")
+    if (colon > 0) {
+      const headerName = raw.slice(0, colon).trim()
+      const envName = raw.slice(colon + 1).trim()
+      const envVal = process.env[envName]
+      if (envVal) extraHeaders[headerName] = envVal
     }
     continue
   }
@@ -62,6 +88,19 @@ for (let i = 0; i < args.length; i++) {
   }
   if (arg === "--record") {
     recordFile = args[++i] ?? null
+    continue
+  }
+  if (arg === "--storage-state") {
+    storageStateFile = args[++i] ?? null
+    continue
+  }
+  if (arg === "--cdp") {
+    cdpUrl = args[++i] ?? null
+    continue
+  }
+  if (arg === "--steps") {
+    const parsed = Number(args[++i])
+    if (Number.isFinite(parsed) && parsed > 0) maxSteps = Math.floor(parsed)
     continue
   }
   if (arg.startsWith("-")) continue
@@ -88,24 +127,58 @@ const buildDiscoveredPlan = async (callTool) => {
       steps.push({ kind: "action", name: a.name, params: ex, label })
     }
   }
-  return steps
+  return maxSteps ? steps.slice(0, maxSteps) : steps
 }
 
-const openScoutPage = async (browser, url, recordOut = null) => {
+const openScoutPage = async (browser, url, recordOut = null, reuseContext = false) => {
+  const targetOrigin = new URL(url)
   const recDir = recordOut ? path.join(os.tmpdir(), `scout-rec-${Date.now()}-${Math.random().toString(16).slice(2)}`) : null
   if (recDir) mkdirSync(recDir, { recursive: true })
-  const context = await browser.newContext({
-    viewport: { width: 1280, height: 840 },
-    extraHTTPHeaders: extraHeaders,
-    ...(recDir ? { recordVideo: { dir: recDir, size: { width: 1280, height: 840 } } } : {})
-  })
+  const existingContext = reuseContext ? browser.contexts()[0] : null
+  const context =
+    existingContext ??
+    (await browser.newContext({
+      viewport: { width: 1280, height: 840 },
+      extraHTTPHeaders: extraHeaders,
+      ...(storageStateFile ? { storageState: storageStateFile } : {}),
+      ...(recDir ? { recordVideo: { dir: recDir, size: { width: 1280, height: 840 } } } : {})
+    }))
+  const ownedContext = !existingContext
+  const autoScript = injectMode
+    ? renderAutoScoutScript({
+        appName: targetOrigin.hostname,
+        previewRef: targetOrigin.hostname
+      })
+    : null
+  if (autoScript && ownedContext) {
+    await context.addInitScript(autoScript)
+  }
   const page = await context.newPage()
+  if (autoScript && !ownedContext) {
+    await page.addInitScript(autoScript)
+  }
+  if (!ownedContext && Object.keys(extraHeaders).length > 0) {
+    await page.setExtraHTTPHeaders(extraHeaders)
+  }
   const waitScoutReady = async () => {
     await page.waitForFunction(() => Boolean(window.__SCOUT__ && typeof window.__SCOUT__.callTool === "function"), {
-      timeout: 12000
+      timeout: 15000
     })
   }
-  await page.goto(url, { waitUntil: "networkidle" })
+  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25000 })
+  await page.waitForLoadState("load", { timeout: 10000 }).catch(() => {})
+  await page.waitForTimeout(700)
+  const landedUrl = new URL(page.url())
+  const redirectedToAuth =
+    landedUrl.hostname !== targetOrigin.hostname &&
+    /sso|login|auth|access|okta|idp/i.test(landedUrl.hostname + landedUrl.pathname)
+  if (redirectedToAuth) {
+    if (ownedContext) await context.close()
+    else await page.close()
+    throw new Error(
+      `AUTH_REDIRECT: ${url} redirected to ${landedUrl.origin}${landedUrl.pathname}. Set SCOUT_CF_ACCESS_TOKEN="$(cloudflared access token --app ${targetOrigin.origin})", pass --storage-state <auth.json>, or attach via --cdp <http://127.0.0.1:9222>.`
+    )
+  }
   await waitScoutReady()
   const callTool = async (name, input = {}) => {
     try {
@@ -114,14 +187,16 @@ const openScoutPage = async (browser, url, recordOut = null) => {
         { toolName: name, toolInput: input }
       )
       if (name === "diag_action" && input?.name === "navigate") {
-        await page.waitForLoadState("networkidle").catch(() => {})
+        await page.waitForLoadState("domcontentloaded", { timeout: 6000 }).catch(() => {})
+        await page.waitForTimeout(400)
         await waitScoutReady()
       }
       return res
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       if (msg.includes("Execution context was destroyed") || msg.includes("navigation")) {
-        await page.waitForLoadState("networkidle").catch(() => {})
+        await page.waitForLoadState("domcontentloaded", { timeout: 6000 }).catch(() => {})
+        await page.waitForTimeout(400)
         await waitScoutReady()
         if (name === "diag_action") return { navigated: true, url: page.url() }
         return page.evaluate(
@@ -133,8 +208,12 @@ const openScoutPage = async (browser, url, recordOut = null) => {
     }
   }
   const finish = async () => {
-    const video = recordOut ? page.video() : null
-    await context.close()
+    const video = recordOut && ownedContext ? page.video() : null
+    if (ownedContext) {
+      await context.close()
+    } else {
+      await page.close()
+    }
     if (video && recordOut) {
       const rawPath = await video.path()
       mkdirSync(path.dirname(path.resolve(recordOut)), { recursive: true })
@@ -146,7 +225,7 @@ const openScoutPage = async (browser, url, recordOut = null) => {
 }
 
 const { chromium } = await loadPlaywright()
-const browser = await chromium.launch()
+const browser = cdpUrl ? await chromium.connectOverCDP(cdpUrl) : await chromium.launch()
 
 try {
   if (cmd === "hunt") {
@@ -155,7 +234,7 @@ try {
       usage()
       process.exit(2)
     }
-    const session = await openScoutPage(browser, url, recordFile)
+    const session = await openScoutPage(browser, url, recordFile, Boolean(cdpUrl))
     const { callTool } = session
     const actionsInfo = await callTool("diag_actions", {})
     const actionNames = new Set((actionsInfo.actions ?? []).map((a) => a.name))
@@ -197,8 +276,8 @@ try {
       process.exit(2)
     }
     const [base, cand] = await Promise.all([
-      openScoutPage(browser, baseUrl),
-      openScoutPage(browser, candUrl)
+      openScoutPage(browser, baseUrl, null, Boolean(cdpUrl)),
+      openScoutPage(browser, candUrl, recordFile, Boolean(cdpUrl))
     ])
     const actionsInfo = await cand.callTool("diag_actions", {})
     const actionNames = new Set((actionsInfo.actions ?? []).map((a) => a.name))
@@ -211,6 +290,8 @@ try {
       ? defaultHuntPlan().filter((s) => s.kind !== "fault")
       : await buildDiscoveredPlan(cand.callTool)
     const report = await runDifferentialOracle(base.callTool, cand.callTool, diffPlan)
+    await base.finish()
+    await cand.finish()
 
     if (jsonMode) {
       console.log(JSON.stringify(report, null, 2))
@@ -256,11 +337,13 @@ try {
         brokenConfigs: []
       }
     }
-    const { callTool } = await openScoutPage(browser, url)
+    const session = await openScoutPage(browser, url, recordFile, Boolean(cdpUrl))
+    const { callTool } = session
     const report = await runConformanceHunt(callTool, bundle, CHECKOUT_CONFORMANCE_PLAN)
     const guided = bundle.brokenConfigs && bundle.brokenConfigs.length > 0
       ? await runSpecGuidedChaos(callTool, bundle)
       : { durationMs: 0, cases: [] }
+    await session.finish()
 
     if (jsonMode) {
       console.log(JSON.stringify({ conform: report, guided }, null, 2))
@@ -307,6 +390,16 @@ try {
     usage()
     process.exit(2)
   }
+} catch (err) {
+  const msg = err instanceof Error ? err.message : String(err)
+  if (jsonMode) {
+    console.log(JSON.stringify({ error: msg }, null, 2))
+  } else {
+    console.error(`\nscout error: ${msg}\n`)
+  }
+  process.exitCode = 2
 } finally {
-  await browser.close()
+  if (!cdpUrl) {
+    await browser.close()
+  }
 }

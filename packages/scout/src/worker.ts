@@ -1,4 +1,4 @@
-import { isPreviewEnvironment } from "./index"
+import { isPreviewEnvironment } from "./index.ts"
 
 export const AUTO_SCOUT_PATH = "/__scout/auto.js"
 
@@ -93,7 +93,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
       }
       try {
         const res = await origFetch(input, init);
-        network.push({ id: ++seq, method, url: safeUrl, status: res.status, ok: res.ok, durationMs: Math.round(performance.now() - started), atMs: Math.round(started), faultId: active ? active.id : null });
+        network.push({ id: ++seq, method, url: safeUrl, status: res.status, ok: res.status < 400, durationMs: Math.round(performance.now() - started), atMs: Math.round(started), faultId: active ? active.id : null });
         if (network.length > 80) network.shift();
         return res;
       } catch (err) {

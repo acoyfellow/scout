@@ -180,12 +180,10 @@ jobs:
           },
           {
             id: "how-local-access",
-            label: "Local shell against an Access-protected preview",
+            label: "Local shell against an Access-protected preview (no secrets in argv)",
             lang: "bash",
-            code: `TOKEN="$(cloudflared access token --app https://pr-480.preview.example.com)"
-npx @acoyfellow/scout hunt https://pr-480.preview.example.com \\
-  --header "cf-access-token: $TOKEN" \\
-  --auto`
+            code: `SCOUT_CF_ACCESS_TOKEN="$(cloudflared access token --app https://pr-480.preview.example.com)" \\
+  npx @acoyfellow/scout hunt https://pr-480.preview.example.com --inject --auto`
           }
         ]
       },
@@ -230,9 +228,13 @@ npx @acoyfellow/scout hunt https://pr-480.preview.example.com \\
             id: "ref-flags",
             label: "Common flags",
             lang: "bash",
-            code: `--header "Name: Value"   Repeat for auth or Cloudflare Access headers
+            code: `--inject                 Inject auto-scout via Playwright (zero target-app setup)
 --auto                   Auto-discover actions from diag_actions()
 --steps <N>              Override exploration step budget
+--header "Name: Value"   Repeat for non-secret headers
+--header-env "Name: VAR" Read header value from env (keeps secrets out of argv)
+--storage-state <file>   Reuse Playwright auth cookies/localStorage JSON
+--cdp <http://host:port> Attach to an already-signed-in Chromium CDP session
 --record <out.webm>      Capture a Chromium video of the live hunt
 --spec <file.tla>        Custom TLA+ specification for scout conform
 --config <file.cfg>      Custom TLC config for scout conform
