@@ -234,6 +234,7 @@ jobs:
 --header "Name: Value"   Repeat for non-secret headers
 --header-env "Name: VAR" Read header value from env (keeps secrets out of argv)
 --storage-state <file>   Reuse Playwright auth cookies/localStorage JSON
+--cmux <surface:N>       Drive an already-authenticated cmux browser surface
 --cdp <http://host:port> Attach to an already-signed-in Chromium CDP session
 --record <out.webm>      Capture a Chromium video of the live hunt
 --spec <file.tla>        Custom TLA+ specification for scout conform

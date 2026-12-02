@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from "node:child_process"
 import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -18,9 +19,9 @@ const usage = () => {
   console.log(`scout — autonomous WebMCP bug hunter, differential PR oracle & TLA+ conformance driver
 
 Usage:
-  scout hunt <preview-url> [--inject] [--auto] [--steps N] [--header "Name: Value"] [--header-env "Name: ENV_VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
-  scout diff <baseline-url> <candidate-url> [--inject] [--auto] [--steps N] [--header "Name: Value"] [--header-env "Name: ENV_VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
-  scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--header "Name: Value"] [--header-env "Name: ENV_VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
+  scout hunt <preview-url> [--inject] [--auto] [--steps N] [--cmux surface:N] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
+  scout diff <baseline-url> <candidate-url> [--inject] [--auto] [--steps N] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
+  scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--cmux surface:N] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
 
 Env auth (avoids secrets in argv / ps):
   SCOUT_CF_ACCESS_TOKEN              Sent as cf-access-token header
@@ -54,6 +55,7 @@ let configFile = null
 let recordFile = null
 let storageStateFile = null
 let cdpUrl = null
+let cmuxSurface = null
 let maxSteps = null
 const positional = []
 
@@ -98,6 +100,10 @@ for (let i = 0; i < args.length; i++) {
     cdpUrl = args[++i] ?? null
     continue
   }
+  if (arg === "--cmux") {
+    cmuxSurface = args[++i] ?? null
+    continue
+  }
   if (arg === "--steps") {
     const parsed = Number(args[++i])
     if (Number.isFinite(parsed) && parsed > 0) maxSteps = Math.floor(parsed)
@@ -128,6 +134,73 @@ const buildDiscoveredPlan = async (callTool) => {
     }
   }
   return maxSteps ? steps.slice(0, maxSteps) : steps
+}
+
+const openCmuxPage = async (surface, url) => {
+  const targetOrigin = new URL(url)
+  const runCmux = (cmuxArgs) =>
+    execFileSync("cmux", ["browser", "--surface", surface, ...cmuxArgs], {
+      encoding: "utf8",
+      maxBuffer: 10 * 1024 * 1024
+    }).trim()
+
+  const autoScript = injectMode
+    ? renderAutoScoutScript({
+        appName: targetOrigin.hostname,
+        previewRef: targetOrigin.hostname
+      })
+    : null
+
+  const currentUrl = runCmux(["get", "url"])
+  if (currentUrl !== url) {
+    runCmux(["goto", url])
+    try {
+      runCmux(["wait", "--load-state", "complete", "--timeout-ms", "15000"])
+    } catch {}
+    await new Promise((r) => setTimeout(r, 800))
+  }
+
+  const landed = new URL(runCmux(["get", "url"]))
+  const redirectedToAuth =
+    landed.hostname !== targetOrigin.hostname &&
+    /sso|login|auth|access|okta|idp/i.test(landed.hostname + landed.pathname)
+  if (redirectedToAuth) {
+    throw new Error(`AUTH_REDIRECT: ${url} redirected to ${landed.origin}${landed.pathname} in cmux ${surface}.`)
+  }
+
+  const ensureScout = () => {
+    const ready = runCmux(["eval", "Boolean(window.__SCOUT__ && typeof window.__SCOUT__.callTool === 'function')"])
+    if (ready === "true") return
+    if (autoScript) {
+      const b64 = Buffer.from(autoScript, "utf8").toString("base64")
+      runCmux(["eval", "window.__SCOUT_B64__=''"])
+      for (let i = 0; i < b64.length; i += 2800) {
+        const chunk = b64.slice(i, i + 2800)
+        runCmux(["eval", `window.__SCOUT_B64__+=${JSON.stringify(chunk)};1`])
+      }
+      runCmux(["eval", "const __s=atob(window.__SCOUT_B64__);delete window.__SCOUT_B64__;(0,eval)(__s);Boolean(window.__SCOUT__)"])
+      return
+    }
+    throw new Error(`window.__SCOUT__ not found in cmux ${surface}. Pass --inject to mount auto-scout.`)
+  }
+
+  ensureScout()
+
+  const callTool = async (name, input = {}) => {
+    ensureScout()
+    const expr = `Promise.resolve(window.__SCOUT__.callTool(${JSON.stringify(name)}, ${JSON.stringify(input)})).then((r) => JSON.stringify(r))`
+    const raw = runCmux(["eval", expr])
+    try {
+      return JSON.parse(raw)
+    } catch {
+      return { raw }
+    }
+  }
+
+  return {
+    callTool,
+    finish: async () => {}
+  }
 }
 
 const openScoutPage = async (browser, url, recordOut = null, reuseContext = false) => {
@@ -224,8 +297,12 @@ const openScoutPage = async (browser, url, recordOut = null, reuseContext = fals
   return { context, page, callTool, finish }
 }
 
-const { chromium } = await loadPlaywright()
-const browser = cdpUrl ? await chromium.connectOverCDP(cdpUrl) : await chromium.launch()
+const browser = cmuxSurface
+  ? null
+  : await (async () => {
+      const { chromium } = await loadPlaywright()
+      return cdpUrl ? chromium.connectOverCDP(cdpUrl) : chromium.launch()
+    })()
 
 try {
   if (cmd === "hunt") {
@@ -234,7 +311,9 @@ try {
       usage()
       process.exit(2)
     }
-    const session = await openScoutPage(browser, url, recordFile, Boolean(cdpUrl))
+    const session = cmuxSurface
+      ? await openCmuxPage(cmuxSurface, url)
+      : await openScoutPage(browser, url, recordFile, Boolean(cdpUrl))
     const { callTool } = session
     const actionsInfo = await callTool("diag_actions", {})
     const actionNames = new Set((actionsInfo.actions ?? []).map((a) => a.name))
@@ -337,7 +416,9 @@ try {
         brokenConfigs: []
       }
     }
-    const session = await openScoutPage(browser, url, recordFile, Boolean(cdpUrl))
+    const session = cmuxSurface
+      ? await openCmuxPage(cmuxSurface, url)
+      : await openScoutPage(browser, url, recordFile, Boolean(cdpUrl))
     const { callTool } = session
     const report = await runConformanceHunt(callTool, bundle, CHECKOUT_CONFORMANCE_PLAN)
     const guided = bundle.brokenConfigs && bundle.brokenConfigs.length > 0
@@ -399,7 +480,7 @@ try {
   }
   process.exitCode = 2
 } finally {
-  if (!cdpUrl) {
+  if (browser && !cdpUrl) {
     await browser.close()
   }
 }
