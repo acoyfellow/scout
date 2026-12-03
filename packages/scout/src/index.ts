@@ -74,6 +74,7 @@ export type ScoutOptions = {
   readonly previewRef: string
   readonly gitSha?: string
   readonly enabled?: boolean
+  readonly exposeGlobal?: boolean
   readonly getState: () => Record<string, unknown>
   readonly invariants?: readonly ScoutInvariantDef[]
   readonly actions?: readonly ScoutActionDef[]
@@ -626,22 +627,32 @@ export const mountScoutDiagnostics = (options: ScoutOptions): ScoutHandle => {
     } catch {}
   }
 
-  if (typeof document !== "undefined") {
-    registerOnHost("document.modelContext", (document as unknown as { modelContext?: ModelContextLike }).modelContext)
+  if (options.exposeGlobal !== false) {
+    if (typeof document !== "undefined") {
+      registerOnHost("document.modelContext", (document as unknown as { modelContext?: ModelContextLike }).modelContext)
+    }
+    if (typeof navigator !== "undefined") {
+      registerOnHost("navigator.modelContext", (navigator as unknown as { modelContext?: ModelContextLike }).modelContext)
+    }
   }
-  if (typeof navigator !== "undefined") {
-    registerOnHost("navigator.modelContext", (navigator as unknown as { modelContext?: ModelContextLike }).modelContext)
-  }
-  if (hasWindow) {
-    window.__SCOUT__ = {
+  if (hasWindow && options.exposeGlobal !== false) {
+    const previousScout = window.__SCOUT__
+    const nextScout = {
       appName: options.appName,
       previewRef: options.previewRef,
       tools: rawTools.map((t) => t.name),
       callTool
     }
+    window.__SCOUT__ = nextScout
     mountedHosts.push("window.__SCOUT__")
     cleanups.push(() => {
-      delete window.__SCOUT__
+      if (window.__SCOUT__ === nextScout) {
+        if (previousScout) {
+          window.__SCOUT__ = previousScout
+        } else {
+          delete window.__SCOUT__
+        }
+      }
     })
   }
 

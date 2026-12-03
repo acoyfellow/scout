@@ -376,6 +376,7 @@ export const createCleanBaselineHandle = (): ScoutHandle => {
     previewRef: "main.acme-checkout.pages.dev",
     gitSha: "e91a04d",
     enabled: true,
+    exposeGlobal: false,
     getState: () => ({
       route: "/checkout",
       sessionId: "main-session",
