@@ -93,7 +93,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
       }
       try {
         const res = await origFetch(input, init);
-        network.push({ id: ++seq, method, url: safeUrl, status: res.status, ok: res.status < 400, durationMs: Math.round(performance.now() - started), atMs: Math.round(started), faultId: active ? active.id : null });
+        network.push({ id: ++seq, method, url: safeUrl, rawKey: method + " " + hashState(rawUrl), status: res.status, ok: res.status < 400, durationMs: Math.round(performance.now() - started), atMs: Math.round(started), faultId: active ? active.id : null });
         if (network.length > 80) network.shift();
         return res;
       } catch (err) {
@@ -156,12 +156,12 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
     const dups = [];
     for (const n of network) {
       if (n.method !== "GET" || !n.ok || n.faultId) continue;
-      const key = n.method + " " + n.url;
+      const key = n.rawKey || (n.method + " " + n.url);
       const times = bursts.get(key) || [];
       const recent = times.filter((t) => n.atMs - t <= 2500);
       recent.push(n.atMs);
       bursts.set(key, recent);
-      if (recent.length === 2) dups.push(key);
+      if (recent.length === 2) dups.push(n.method + " " + n.url);
     }
     return dups;
   };
@@ -171,8 +171,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
     const seen = new Set();
     const els = Array.from(document.querySelectorAll("[data-scout-action], [role='tab'], nav button, nav a[href]"));
     for (const el of els) {
-      const rect = el.getBoundingClientRect();
-      if (rect.width < 6 || rect.height < 6) continue;
+      if (!isVisibleControl(el)) continue;
       const explicit = el.getAttribute("data-scout-action");
       const label = (explicit || el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 32);
       if (!label || seen.has(label)) continue;
