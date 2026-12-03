@@ -166,15 +166,18 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
     return dups;
   };
 
+  const UNSAFE_ACTION_RE = /(sign out|log out|logout|delete|remove|destroy|erase|pop out|open in new|new window)/i;
+
   const discoverDomActions = () => {
     const out = [];
     const seen = new Set();
-    const els = Array.from(document.querySelectorAll("[data-scout-action], [role='tab'], nav button, nav a[href]"));
+    const els = Array.from(document.querySelectorAll("[data-scout-action], [role='tab'], nav button, nav a[href], header button, header a[href]"));
     for (const el of els) {
-      if (!isVisibleControl(el)) continue;
+      if (!isVisibleControl(el) || el.disabled) continue;
+      if (el.tagName === "A" && el.getAttribute("target") === "_blank") continue;
       const explicit = el.getAttribute("data-scout-action");
       const label = (explicit || el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 32);
-      if (!label || seen.has(label)) continue;
+      if (!label || seen.has(label) || UNSAFE_ACTION_RE.test(label)) continue;
       seen.add(label);
       out.push({
         name: "click:" + label,
