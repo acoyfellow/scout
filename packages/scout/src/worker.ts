@@ -166,7 +166,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
     return dups;
   };
 
-  const UNSAFE_ACTION_RE = /(sign out|log out|logout|delete|remove|destroy|erase|pop out|open in new|new window)/i;
+  const UNSAFE_ACTION_RE = /(sign out|log out|logout|delete|remove|destroy|erase|pop out|open in new|new window|retry|regenerate|resend|send|submit|archive|pin|unpin|fork|branch|rename|copy)/i;
 
   const discoverDomActions = () => {
     const out = [];
@@ -185,7 +185,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
         examples: [{}],
         run: async () => {
           el.click();
-          await new Promise((r) => setTimeout(r, 80));
+          await new Promise((r) => setTimeout(r, 260));
           return { clicked: label, pathname: location.pathname };
         }
       });
@@ -457,6 +457,11 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
         errors.length = 0;
         network.length = 0;
         faults.length = 0;
+        try {
+          window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        } catch {}
+        await new Promise((r) => setTimeout(r, 180));
         if (typeof window.__SCOUT_RESET__ === "function") await window.__SCOUT_RESET__();
         return { action: "__reset__", ok: true, stateHash: hashState(getState()) };
       }
