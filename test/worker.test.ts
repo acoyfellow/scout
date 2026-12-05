@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { AUTO_SCOUT_PATH, maybeInjectScoutPreview } from "../packages/scout/src/worker"
+import { AUTO_SCOUT_PATH, maybeInjectScoutPreview, renderPerfObserverScript } from "../packages/scout/src/worker"
 
 describe("maybeInjectScoutPreview Worker middleware", () => {
   it("leaves production HTML byte-identical and injects /__scout/auto.js only on preview hosts", async () => {
@@ -34,6 +34,9 @@ describe("maybeInjectScoutPreview Worker middleware", () => {
     expect(body).toContain("no_low_contrast_controls")
     expect(body).toContain("no_silent_mutation_failure")
     expect(body).toContain("no_duplicate_fetches")
+    expect(body).toContain("no_layout_shift")
+    expect(body).toContain("diag_perf")
     expect(() => new Function(body)).not.toThrow()
+    expect(() => new Function(renderPerfObserverScript())).not.toThrow()
   })
 })

@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { defaultHuntPlan, runCoverageHunt, runDifferentialOracle } from "../packages/scout/src/hunter.ts"
-import { renderAutoScoutScript } from "../packages/scout/src/worker.ts"
+import { renderAutoScoutScript, renderPerfObserverScript } from "../packages/scout/src/worker.ts"
 import {
   CHECKOUT_CONFORMANCE_PLAN,
   CHECKOUT_TLA_SPEC,
@@ -19,9 +19,10 @@ const usage = () => {
   console.log(`scout — autonomous WebMCP bug hunter, differential PR oracle & TLA+ conformance driver
 
 Usage:
-  scout hunt <preview-url> [--inject] [--auto] [--steps N] [--cmux surface:N] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
-  scout diff <baseline-url> <candidate-url> [--inject] [--auto] [--steps N] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
+  scout hunt <preview-url> [--inject] [--auto] [--steps N] [--throttle cpu=4,net=fast3g] [--cmux surface:N] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
+  scout diff <baseline-url> <candidate-url> [--inject] [--auto] [--steps N] [--throttle cpu=4,net=fast3g] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
   scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--cmux surface:N] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
+  scout bench <url> [--vs <baseline-url>] [--runs 3] [--steps 5] [--throttle cpu=4,net=fast3g] [--inject] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--json]
 
 Env auth (avoids secrets in argv / ps):
   SCOUT_CF_ACCESS_TOKEN              Sent as cf-access-token header
@@ -57,6 +58,9 @@ let storageStateFile = null
 let cdpUrl = null
 let cmuxSurface = null
 let maxSteps = null
+let throttleSpec = null
+let vsUrl = null
+let benchRuns = 3
 const positional = []
 
 for (let i = 0; i < args.length; i++) {
@@ -107,6 +111,19 @@ for (let i = 0; i < args.length; i++) {
   if (arg === "--steps") {
     const parsed = Number(args[++i])
     if (Number.isFinite(parsed) && parsed > 0) maxSteps = Math.floor(parsed)
+    continue
+  }
+  if (arg === "--throttle") {
+    throttleSpec = args[++i] ?? null
+    continue
+  }
+  if (arg === "--vs") {
+    vsUrl = args[++i] ?? null
+    continue
+  }
+  if (arg === "--runs") {
+    const parsed = Number(args[++i])
+    if (Number.isFinite(parsed) && parsed > 0) benchRuns = Math.min(10, Math.floor(parsed))
     continue
   }
   if (arg.startsWith("-")) continue
@@ -203,7 +220,33 @@ const openCmuxPage = async (surface, url) => {
   }
 }
 
-const openScoutPage = async (browser, url, recordOut = null, reuseContext = false) => {
+const NET_PROFILES = {
+  slow3g: { offline: false, latency: 400, downloadThroughput: (500 * 1024) / 8, uploadThroughput: (500 * 1024) / 8 },
+  fast3g: { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 },
+  "4g": { offline: false, latency: 40, downloadThroughput: (10 * 1024 * 1024) / 8, uploadThroughput: (3 * 1024 * 1024) / 8 }
+}
+
+const applyThrottle = async (page, spec) => {
+  if (!spec) return
+  const parts = String(spec).split(",").map((s) => s.trim()).filter(Boolean)
+  let cpuRate = null
+  let netProfile = null
+  for (const part of parts) {
+    const [k, v] = part.split("=").map((s) => s.trim().toLowerCase())
+    if (k === "cpu") {
+      const n = Number(v)
+      if (Number.isFinite(n) && n >= 1) cpuRate = n
+    } else if (k === "net" && NET_PROFILES[v]) {
+      netProfile = NET_PROFILES[v]
+    }
+  }
+  if (!cpuRate && !netProfile) return
+  const cdp = await page.context().newCDPSession(page)
+  if (cpuRate) await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpuRate })
+  if (netProfile) await cdp.send("Network.emulateNetworkConditions", netProfile)
+}
+
+const openScoutPage = async (browser, url, recordOut = null, reuseContext = false, forcePerf = false) => {
   const targetOrigin = new URL(url)
   const recDir = recordOut ? path.join(os.tmpdir(), `scout-rec-${Date.now()}-${Math.random().toString(16).slice(2)}`) : null
   if (recDir) mkdirSync(recDir, { recursive: true })
@@ -223,16 +266,20 @@ const openScoutPage = async (browser, url, recordOut = null, reuseContext = fals
         previewRef: targetOrigin.hostname
       })
     : null
-  if (autoScript && ownedContext) {
-    await context.addInitScript(autoScript)
+  const perfScript = forcePerf && !autoScript ? renderPerfObserverScript() : null
+  if (ownedContext) {
+    if (perfScript) await context.addInitScript(perfScript)
+    if (autoScript) await context.addInitScript(autoScript)
   }
   const page = await context.newPage()
-  if (autoScript && !ownedContext) {
-    await page.addInitScript(autoScript)
+  if (!ownedContext) {
+    if (perfScript) await page.addInitScript(perfScript)
+    if (autoScript) await page.addInitScript(autoScript)
   }
   if (!ownedContext && Object.keys(extraHeaders).length > 0) {
     await page.setExtraHTTPHeaders(extraHeaders)
   }
+  await applyThrottle(page, throttleSpec)
   const waitScoutReady = async () => {
     await page.waitForFunction(() => Boolean(window.__SCOUT__ && typeof window.__SCOUT__.callTool === "function"), {
       timeout: 15000
@@ -467,6 +514,140 @@ try {
     }
     const anyFailed = report.status !== "conforms" || guided.cases.some((c) => c.reproducedBug)
     process.exitCode = anyFailed ? 1 : 0
+  } else if (cmd === "bench") {
+    const url = positional[1]
+    if (!url) {
+      usage()
+      process.exit(2)
+    }
+    const median = (arr) => {
+      const nums = arr.filter((n) => typeof n === "number" && Number.isFinite(n)).sort((a, b) => a - b)
+      if (!nums.length) return 0
+      const mid = Math.floor(nums.length / 2)
+      return nums.length % 2 === 1 ? nums[mid] : Number(((nums[mid - 1] + nums[mid]) / 2).toFixed(2))
+    }
+    const measureTarget = async (targetUrl) => {
+      const passes = []
+      const actionBudget = maxSteps ?? 4
+      for (let r = 0; r < benchRuns; r++) {
+        const session = await openScoutPage(browser, targetUrl, null, Boolean(cdpUrl), true)
+        await session.page.waitForTimeout(900)
+        const preDom = await session.page.evaluate(() => document.getElementsByTagName("*").length)
+        const actionsRes = await session.callTool("diag_actions", {}).catch(() => ({ actions: [] }))
+        const actions = (actionsRes.actions ?? []).slice(0, actionBudget)
+        const measuredActions = []
+        for (const a of actions) {
+          const t0 = Date.now()
+          await session.callTool("diag_action", { name: a.name, params: (a.examples && a.examples[0]) || {} }).catch(() => {})
+          await session.page.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res))))
+          const dt = Date.now() - t0
+          measuredActions.push({ action: a.name, ms: dt })
+        }
+        await session.page.waitForTimeout(250)
+        const snap = await session.page.evaluate(() => (window.__SCOUT_PERF__ ? window.__SCOUT_PERF__.snapshot() : null))
+        const inv = await session.callTool("diag_invariants", {}).catch(() => ({ failingCount: 0, failingIds: [] }))
+        await session.finish()
+        if (snap) {
+          const actTimes = measuredActions.map((x) => x.ms).sort((a, b) => a - b)
+          const p95Measured = actTimes.length ? actTimes[Math.min(actTimes.length - 1, Math.floor(actTimes.length * 0.95))] : 0
+          passes.push({
+            ...snap,
+            p95ActionMs: snap.p95ActionMs || p95Measured,
+            measuredActions,
+            domGrowth: Math.max(0, snap.domNodes - preDom),
+            invariantFailures: inv.failingCount ?? 0,
+            failingIds: inv.failingIds ?? []
+          })
+        }
+      }
+      const last = passes[passes.length - 1] ?? {}
+      const summary = {
+        url: targetUrl,
+        runs: passes.length,
+        throttle: throttleSpec ?? "none",
+        ttfbMs: Math.round(median(passes.map((p) => p.ttfbMs))),
+        fcpMs: passes.some((p) => p.fcpMs !== null) ? Math.round(median(passes.map((p) => p.fcpMs))) : null,
+        loadMs: Math.round(median(passes.map((p) => p.loadMs))),
+        maxFrameMs: Math.round(median(passes.map((p) => p.maxFrameMs))),
+        maxBlockingMs: Math.round(median(passes.map((p) => p.maxBlockingMs))),
+        longFrameCount: Math.round(median(passes.map((p) => p.longFrameCount))),
+        p95ActionMs: Math.round(median(passes.map((p) => p.p95ActionMs))),
+        cls: Number(median(passes.map((p) => p.cls)).toFixed(4)),
+        bootRequests: Math.round(median(passes.map((p) => p.bootRequests))),
+        totalTransferKb: Number(median(passes.map((p) => p.totalTransferKb)).toFixed(1)),
+        domNodes: Math.round(median(passes.map((p) => p.domNodes))),
+        domGrowth: Math.round(median(passes.map((p) => p.domGrowth))),
+        iframes: Math.round(median(passes.map((p) => p.iframes))),
+        heapMb: passes.some((p) => p.heapMb !== null) ? Number(median(passes.map((p) => p.heapMb)).toFixed(1)) : null,
+        invariantFailures: Math.max(...passes.map((p) => p.invariantFailures), 0),
+        bottlenecks: last.bottlenecks ?? [],
+        longFrames: (last.longFrames ?? []).slice(0, 4),
+        slowestResources: (last.slowestResources ?? []).slice(0, 5),
+        largestResources: (last.largestResources ?? []).slice(0, 5),
+        serialWaterfalls: last.serialWaterfalls ?? []
+      }
+      return summary
+    }
+
+    const cand = await measureTarget(url)
+    const base = vsUrl ? await measureTarget(vsUrl) : null
+    const regressions = []
+    if (base) {
+      if (cand.maxBlockingMs > Math.max(base.maxBlockingMs * 1.2 + 30, 80)) {
+        regressions.push(`maxBlockingMs ${base.maxBlockingMs}ms -> ${cand.maxBlockingMs}ms`)
+      }
+      if (cand.p95ActionMs > Math.max(base.p95ActionMs * 1.2 + 30, 120)) {
+        regressions.push(`p95ActionMs ${base.p95ActionMs}ms -> ${cand.p95ActionMs}ms`)
+      }
+      if (cand.cls > base.cls + 0.05) {
+        regressions.push(`cls ${base.cls} -> ${cand.cls}`)
+      }
+      if (cand.bootRequests > base.bootRequests + 2) {
+        regressions.push(`bootRequests ${base.bootRequests} -> ${cand.bootRequests}`)
+      }
+      if (cand.totalTransferKb > base.totalTransferKb + 100) {
+        regressions.push(`totalTransferKb ${base.totalTransferKb}KB -> ${cand.totalTransferKb}KB`)
+      }
+    }
+
+    if (jsonMode) {
+      console.log(JSON.stringify({ candidate: cand, baseline: base, regressions }, null, 2))
+    } else {
+      console.log(`\nscout bench  ${url}  (${cand.runs} run median, throttle=${cand.throttle})`)
+      console.log(`  load: ${cand.loadMs}ms  ttfb: ${cand.ttfbMs}ms  fcp: ${cand.fcpMs ?? "-"}ms  cls: ${cand.cls}`)
+      console.log(`  main-thread: maxFrame=${cand.maxFrameMs}ms  maxBlocking=${cand.maxBlockingMs}ms  longFrames=${cand.longFrameCount}`)
+      console.log(`  interactions: p95=${cand.p95ActionMs}ms  invariants=${cand.invariantFailures === 0 ? "PASS" : `${cand.invariantFailures} FAIL`}`)
+      console.log(`  network & dom: requests=${cand.bootRequests}  transfer=${cand.totalTransferKb}KB  dom=${cand.domNodes} (+${cand.domGrowth})  iframes=${cand.iframes}${cand.heapMb !== null ? `  heap=${cand.heapMb}MB` : ""}`)
+      if (cand.bottlenecks.length > 0) {
+        console.log(`\n  Top bottlenecks:`)
+        for (const b of cand.bottlenecks.slice(0, 5)) {
+          console.log(`    • [${b.severity.toUpperCase()}] ${b.kind}: ${b.detail}`)
+        }
+      }
+      if (cand.slowestResources.length > 0) {
+        console.log(`\n  Slowest resources:`)
+        for (const r of cand.slowestResources.slice(0, 5)) {
+          console.log(`    • ${String(r.durationMs).padStart(4, " ")}ms  ${String(r.transferKb).padStart(6, " ")}KB  [${r.type}] ${r.url}`)
+        }
+      }
+      if (base) {
+        const delta = (a, b, unit = "") => {
+          const d = Number((b - a).toFixed(2))
+          return `${a}${unit} -> ${b}${unit} (${d >= 0 ? "+" : ""}${d}${unit})`
+        }
+        console.log(`\n  vs baseline (${vsUrl}):`)
+        console.log(`    load:         ${delta(base.loadMs, cand.loadMs, "ms")}`)
+        console.log(`    maxBlocking:  ${delta(base.maxBlockingMs, cand.maxBlockingMs, "ms")}`)
+        console.log(`    p95Action:    ${delta(base.p95ActionMs, cand.p95ActionMs, "ms")}`)
+        console.log(`    cls:          ${delta(base.cls, cand.cls)}`)
+        console.log(`    requests:     ${delta(base.bootRequests, cand.bootRequests)}`)
+        console.log(`    transfer:     ${delta(base.totalTransferKb, cand.totalTransferKb, "KB")}`)
+        console.log(`    domNodes:     ${delta(base.domNodes, cand.domNodes)}`)
+        console.log(regressions.length === 0 ? `\n  PASS — 0 speed regressions.` : `\n  FAIL — ${regressions.length} speed regression(s): ${regressions.join(", ")}`)
+      }
+      console.log("")
+    }
+    process.exitCode = regressions.length > 0 || cand.invariantFailures > 0 ? 1 : 0
   } else {
     usage()
     process.exit(2)

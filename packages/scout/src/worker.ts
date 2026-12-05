@@ -10,12 +10,273 @@ export type ScoutWorkerOptions = {
   readonly isPreviewHost?: (hostname: string, url: URL) => boolean
 }
 
+export const renderPerfObserverScript = (): string => `(() => {
+  if (typeof window === "undefined" || window.__SCOUT_PERF__) return;
+  const longFrames = [];
+  const shifts = [];
+  const events = [];
+  const actionLatencies = [];
+  let totalCls = 0;
+  let maxFrameMs = 0;
+  let maxBlockingMs = 0;
+  let maxEventMs = 0;
+  let worstEvent = null;
+
+  const shortUrl = (raw) => {
+    if (!raw) return "";
+    try {
+      const u = new URL(raw, location.origin);
+      return (u.origin === location.origin ? "" : u.host) + u.pathname;
+    } catch {
+      return String(raw).slice(0, 80);
+    }
+  };
+
+  if (typeof PerformanceObserver === "function") {
+    let loafOk = false;
+    try {
+      const loafObs = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const durationMs = Math.round(entry.duration || 0);
+          const blockingMs = Math.round(entry.blockingDuration || Math.max(0, durationMs - 50));
+          if (durationMs > maxFrameMs) maxFrameMs = durationMs;
+          if (blockingMs > maxBlockingMs) maxBlockingMs = blockingMs;
+          const scripts = Array.isArray(entry.scripts)
+            ? entry.scripts
+                .map((s) => ({
+                  sourceURL: shortUrl(s.sourceURL || ""),
+                  fn: s.sourceFunctionName || "",
+                  invoker: String(s.invoker || "").slice(0, 60),
+                  durationMs: Math.round(s.duration || 0)
+                }))
+                .sort((a, b) => b.durationMs - a.durationMs)
+                .slice(0, 3)
+            : [];
+          longFrames.push({ durationMs, blockingMs, atMs: Math.round(entry.startTime || 0), scripts });
+          if (longFrames.length > 60) longFrames.shift();
+        }
+      });
+      loafObs.observe({ type: "long-animation-frame", buffered: true });
+      loafOk = true;
+    } catch {}
+
+    if (!loafOk) {
+      try {
+        const ltObs = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            const durationMs = Math.round(entry.duration || 0);
+            const blockingMs = Math.max(0, durationMs - 50);
+            if (durationMs > maxFrameMs) maxFrameMs = durationMs;
+            if (blockingMs > maxBlockingMs) maxBlockingMs = blockingMs;
+            longFrames.push({ durationMs, blockingMs, atMs: Math.round(entry.startTime || 0), scripts: [] });
+            if (longFrames.length > 60) longFrames.shift();
+          }
+        });
+        ltObs.observe({ type: "longtask", buffered: true });
+      } catch {}
+    }
+
+    try {
+      const clsObs = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (entry.hadRecentInput) continue;
+          const v = Number(entry.value || 0);
+          if (v <= 0) continue;
+          totalCls += v;
+          shifts.push({ value: Number(v.toFixed(4)), atMs: Math.round(entry.startTime || 0) });
+          if (shifts.length > 30) shifts.shift();
+        }
+      });
+      clsObs.observe({ type: "layout-shift", buffered: true });
+    } catch {}
+
+    try {
+      const evtObs = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const d = Math.round(entry.duration || 0);
+          if (d >= maxEventMs) {
+            maxEventMs = d;
+            worstEvent = { name: entry.name || "event", durationMs: d, atMs: Math.round(entry.startTime || 0) };
+          }
+          if (d >= 40) {
+            events.push({ name: entry.name || "event", durationMs: d, atMs: Math.round(entry.startTime || 0) });
+            if (events.length > 30) events.shift();
+          }
+        }
+      });
+      evtObs.observe({ type: "event", buffered: true, durationThreshold: 16 });
+    } catch {}
+  }
+
+  const detectWaterfalls = (entries) => {
+    const apis = entries
+      .filter((r) => (r.initiatorType === "fetch" || r.initiatorType === "xmlhttprequest") && r.duration >= 15)
+      .sort((a, b) => a.startTime - b.startTime);
+    const chains = [];
+    for (let i = 0; i < apis.length; i++) {
+      const chain = [apis[i]];
+      let cur = apis[i];
+      for (let j = i + 1; j < apis.length; j++) {
+        const next = apis[j];
+        const gap = next.startTime - cur.responseEnd;
+        if (gap >= -5 && gap <= 80 && shortUrl(next.name) !== shortUrl(cur.name)) {
+          chain.push(next);
+          cur = next;
+        }
+      }
+      if (chain.length >= 3) {
+        const totalMs = Math.round(chain[chain.length - 1].responseEnd - chain[0].startTime);
+        chains.push({
+          length: chain.length,
+          totalMs,
+          steps: chain.map((c) => shortUrl(c.name) + " (" + Math.round(c.duration) + "ms)")
+        });
+        i += chain.length - 1;
+      }
+    }
+    return chains.slice(0, 5);
+  };
+
+  const p95 = (nums) => {
+    if (!nums.length) return 0;
+    const sorted = [...nums].sort((a, b) => a - b);
+    return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
+  };
+
+  const snapshot = () => {
+    const nav = performance.getEntriesByType("navigation")[0];
+    const paints = performance.getEntriesByType("paint");
+    const fcp = paints.find((p) => p.name === "first-contentful-paint");
+    const resources = performance.getEntriesByType("resource");
+    let totalTransferBytes = 0;
+    const resRows = [];
+    for (const r of resources) {
+      const bytes = Number(r.transferSize || r.encodedBodySize || 0);
+      totalTransferBytes += bytes;
+      resRows.push({
+        url: shortUrl(r.name),
+        type: r.initiatorType || "other",
+        durationMs: Math.round(r.duration || 0),
+        transferKb: Number((bytes / 1024).toFixed(1))
+      });
+    }
+    const slowestResources = [...resRows].sort((a, b) => b.durationMs - a.durationMs).slice(0, 6);
+    const largestResources = [...resRows].sort((a, b) => b.transferKb - a.transferKb).slice(0, 6);
+    const serialWaterfalls = detectWaterfalls(resources);
+    const topLongFrames = [...longFrames].sort((a, b) => b.durationMs - a.durationMs).slice(0, 6);
+    const domNodes = document.getElementsByTagName("*").length;
+    const iframes = document.querySelectorAll("iframe").length;
+    const mem = performance.memory && performance.memory.usedJSHeapSize
+      ? Number((performance.memory.usedJSHeapSize / (1024 * 1024)).toFixed(1))
+      : null;
+    const actMs = actionLatencies.map((a) => a.paintMs);
+    const worstAction = actionLatencies.length
+      ? [...actionLatencies].sort((a, b) => b.paintMs - a.paintMs)[0]
+      : null;
+
+    const bottlenecks = [];
+    if (topLongFrames[0] && topLongFrames[0].durationMs >= 100) {
+      const f = topLongFrames[0];
+      const topScript = f.scripts[0];
+      const culprit = topScript
+        ? (topScript.sourceURL || topScript.invoker || "inline") + (topScript.fn ? "#" + topScript.fn : "") + " (" + topScript.durationMs + "ms)"
+        : "main thread script";
+      bottlenecks.push({
+        kind: "long_animation_frame",
+        severity: f.blockingMs >= 200 ? "high" : "medium",
+        impactMs: f.durationMs,
+        detail: "Long animation frame " + f.durationMs + "ms (blocking " + f.blockingMs + "ms) attributed to " + culprit
+      });
+    }
+    if (serialWaterfalls.length > 0) {
+      const w = serialWaterfalls[0];
+      bottlenecks.push({
+        kind: "serial_waterfall",
+        severity: w.totalMs >= 400 ? "high" : "medium",
+        impactMs: w.totalMs,
+        detail: w.length + "-step serial fetch waterfall (" + w.totalMs + "ms): " + w.steps.join(" -> ")
+      });
+    }
+    if (slowestResources[0] && slowestResources[0].durationMs >= 300) {
+      const r = slowestResources[0];
+      bottlenecks.push({
+        kind: "slow_resource",
+        severity: r.durationMs >= 800 ? "high" : "medium",
+        impactMs: r.durationMs,
+        detail: "Slow " + r.type + " " + r.url + " (" + r.durationMs + "ms, " + r.transferKb + "KB)"
+      });
+    }
+    if (worstAction && worstAction.paintMs >= 100) {
+      bottlenecks.push({
+        kind: "slow_interaction",
+        severity: worstAction.paintMs >= 200 ? "high" : "medium",
+        impactMs: worstAction.paintMs,
+        detail: "Interaction '" + worstAction.action + "' took " + worstAction.paintMs + "ms to paint"
+      });
+    }
+    if (totalCls > 0.05) {
+      bottlenecks.push({
+        kind: "layout_shift",
+        severity: totalCls > 0.1 ? "high" : "medium",
+        impactMs: Math.round(totalCls * 1000),
+        detail: "Cumulative layout shift " + totalCls.toFixed(3) + " across " + shifts.length + " shift(s)"
+      });
+    }
+    if (domNodes > 2500) {
+      bottlenecks.push({
+        kind: "dom_size",
+        severity: domNodes > 5000 ? "high" : "medium",
+        impactMs: Math.round(domNodes / 20),
+        detail: "Large live DOM: " + domNodes + " nodes" + (iframes ? " (" + iframes + " iframe(s))" : "")
+      });
+    }
+    bottlenecks.sort((a, b) => b.impactMs - a.impactMs);
+
+    return {
+      ttfbMs: nav ? Math.round(nav.responseStart - nav.requestStart) : 0,
+      domContentLoadedMs: nav ? Math.round(nav.domContentLoadedEventEnd) : 0,
+      loadMs: nav ? Math.round(nav.loadEventEnd || performance.now()) : Math.round(performance.now()),
+      fcpMs: fcp ? Math.round(fcp.startTime) : null,
+      cls: Number(totalCls.toFixed(4)),
+      shiftCount: shifts.length,
+      maxFrameMs,
+      maxBlockingMs,
+      longFrameCount: longFrames.length,
+      longFrames: topLongFrames,
+      maxEventMs,
+      worstEvent,
+      actionLatencies: [...actionLatencies],
+      p95ActionMs: p95(actMs),
+      maxActionMs: actMs.length ? Math.max(...actMs) : 0,
+      worstAction,
+      bootRequests: resources.length,
+      totalTransferKb: Number((totalTransferBytes / 1024).toFixed(1)),
+      slowestResources,
+      largestResources,
+      serialWaterfalls,
+      domNodes,
+      iframes,
+      heapMb: mem,
+      bottlenecks
+    };
+  };
+
+  window.__SCOUT_PERF__ = {
+    recordAction: (action, paintMs) => {
+      actionLatencies.push({ action: String(action), paintMs: Math.round(paintMs) });
+      if (actionLatencies.length > 60) actionLatencies.shift();
+    },
+    snapshot
+  };
+})();`
+
 export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string => {
   const appName = JSON.stringify(options.appName ?? "preview-app")
   const previewRef = JSON.stringify(options.previewRef ?? "")
   const gitSha = JSON.stringify(options.gitSha ?? "preview")
 
-  return `(() => {
+  return `${renderPerfObserverScript()}
+(() => {
   if (typeof window === "undefined" || window.__SCOUT__) return;
   const SECRET_RE = /(token|secret|cookie|password|passwd|auth|apikey|api_key|session|jwt|bearer|credit|ssn)/i;
   const redact = (v) => {
@@ -189,7 +450,10 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
         description: "Click discovered UI control: " + label,
         examples: [{}],
         run: async () => {
+          const t0 = performance.now();
           el.click();
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          if (window.__SCOUT_PERF__) window.__SCOUT_PERF__.recordAction("click:" + label, performance.now() - t0);
           await new Promise((r) => setTimeout(r, 260));
           return { clicked: label, pathname: location.pathname };
         }
@@ -422,6 +686,18 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
       actual: lowContrast.length === 0 ? "all controls >= 3.0:1" : lowContrast.length + " low-contrast control(s)",
       detail: lowContrast.length === 0 ? "All sampled visible controls meet contrast floor." : "Low-contrast controls: " + lowContrast.slice(0, 4).join(", ")
     });
+    const perfSnap = window.__SCOUT_PERF__ ? window.__SCOUT_PERF__.snapshot() : null;
+    if (perfSnap) {
+      checks.push({
+        id: "no_layout_shift",
+        title: "Cumulative layout shift stays <= 0.1",
+        severity: "medium",
+        ok: perfSnap.cls <= 0.1,
+        expected: "CLS <= 0.1",
+        actual: "CLS=" + perfSnap.cls + " (" + perfSnap.shiftCount + " shift(s))",
+        detail: perfSnap.cls <= 0.1 ? "Layout remained stable." : "Cumulative layout shift reached " + perfSnap.cls + " across " + perfSnap.shiftCount + " shift(s)."
+      });
+    }
     return checks;
   };
 
@@ -433,8 +709,13 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
       const state = getState();
       return { appName: ${appName}, previewRef: ref, redacted: true, stateHash: hashState(state), state };
     }
+    if (name === "diag_perf") {
+      const perf = window.__SCOUT_PERF__ ? window.__SCOUT_PERF__.snapshot() : null;
+      return { appName: ${appName}, previewRef: ref, perf };
+    }
     if (name === "diag_health") {
       const failed = network.filter((n) => !n.ok);
+      const perf = window.__SCOUT_PERF__ ? window.__SCOUT_PERF__.snapshot() : null;
       return {
         appName: ${appName},
         previewRef: ref,
@@ -443,6 +724,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
         failedFetchCount: failed.length,
         activeFaultCount: faults.length,
         overflowPx: Math.max(0, Math.round(document.documentElement.scrollWidth - window.innerWidth)),
+        perf: perf ? { cls: perf.cls, maxFrameMs: perf.maxFrameMs, maxBlockingMs: perf.maxBlockingMs, p95ActionMs: perf.p95ActionMs, bootRequests: perf.bootRequests, totalTransferKb: perf.totalTransferKb, domNodes: perf.domNodes } : null,
         errors: errors.slice(-10),
         failedFetches: failed.slice(-10),
         recentFetches: network.slice(-10)
@@ -472,7 +754,12 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
       }
       const action = getAllActions().find((a) => a.name === actionName);
       if (!action) return { ok: false, error: "unknown_action", available: getAllActions().map((a) => a.name) };
+      const actStart = performance.now();
       const result = await action.run(input.params || {});
+      if (!action.name.startsWith("click:")) {
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        if (window.__SCOUT_PERF__) window.__SCOUT_PERF__.recordAction(action.name, performance.now() - actStart);
+      }
       return { action: action.name, ok: true, stateHash: hashState(getState()), result: redact(result) };
     }
     if (name === "diag_fault") {
@@ -497,7 +784,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
     return { error: "unknown_tool", tool: name };
   };
 
-  const toolNames = ["diag_state", "diag_health", "diag_invariants", "diag_actions", "diag_action", "diag_fault", "diag_repro_ticket"];
+  const toolNames = ["diag_state", "diag_health", "diag_perf", "diag_invariants", "diag_actions", "diag_action", "diag_fault", "diag_repro_ticket"];
   window.__SCOUT__ = {
     appName: ${appName},
     previewRef: ref,
