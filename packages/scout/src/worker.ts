@@ -21,6 +21,7 @@ export const renderPerfObserverScript = (): string => `(() => {
   let maxBlockingMs = 0;
   let maxEventMs = 0;
   let worstEvent = null;
+  let lastProgrammaticInputAt = -1e9;
 
   const shortUrl = (raw) => {
     if (!raw) return "";
@@ -80,6 +81,7 @@ export const renderPerfObserverScript = (): string => `(() => {
       const clsObs = new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
           if (entry.hadRecentInput) continue;
+          if (entry.startTime - lastProgrammaticInputAt <= 500) continue;
           const v = Number(entry.value || 0);
           if (v <= 0) continue;
           totalCls += v;
@@ -262,6 +264,9 @@ export const renderPerfObserverScript = (): string => `(() => {
   };
 
   window.__SCOUT_PERF__ = {
+    markInput: () => {
+      lastProgrammaticInputAt = performance.now();
+    },
     recordAction: (action, paintMs) => {
       actionLatencies.push({ action: String(action), paintMs: Math.round(paintMs) });
       if (actionLatencies.length > 60) actionLatencies.shift();
@@ -450,6 +455,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
         description: "Click discovered UI control: " + label,
         examples: [{}],
         run: async () => {
+          if (window.__SCOUT_PERF__) window.__SCOUT_PERF__.markInput();
           const t0 = performance.now();
           el.click();
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -754,6 +760,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
       }
       const action = getAllActions().find((a) => a.name === actionName);
       if (!action) return { ok: false, error: "unknown_action", available: getAllActions().map((a) => a.name) };
+      if (window.__SCOUT_PERF__) window.__SCOUT_PERF__.markInput();
       const actStart = performance.now();
       const result = await action.run(input.params || {});
       if (!action.name.startsWith("click:")) {

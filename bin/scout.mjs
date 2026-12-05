@@ -537,6 +537,7 @@ try {
         const actions = (actionsRes.actions ?? []).slice(0, actionBudget)
         const measuredActions = []
         for (const a of actions) {
+          await session.page.evaluate(() => { if (window.__SCOUT_PERF__) window.__SCOUT_PERF__.markInput() })
           const t0 = Date.now()
           await session.callTool("diag_action", { name: a.name, params: (a.examples && a.examples[0]) || {} }).catch(() => {})
           await session.page.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res))))
