@@ -1500,28 +1500,28 @@ const renderConnectAgentCard = (h: H, model: ScoutModelType) => {
     .attr("id", "connect")
     .class("mx-auto max-w-3xl overflow-hidden rounded-2xl border border-[#e5ddd0] bg-white")
     .children(
-      h.div.class("flex flex-wrap items-center justify-between gap-3 border-b border-[#efe8dc] bg-[#fcfaf7] px-5 py-3.5").children(
-        h.div.class("min-w-0").children(
+      h.div.class("border-b border-[#efe8dc] bg-[#fcfaf7] px-5 py-3.5").children(
+        h.div.class("flex flex-wrap items-center justify-between gap-3").children(
           h.h3.class("text-sm font-semibold text-[#1a1614]").children("Connect an agent"),
-          h.p.class("mt-0.5 font-mono text-[11px] text-[#78716c]").children(current.subtitle)
-        ),
-        h.div.class("inline-flex flex-wrap rounded-lg border border-[#e5ddd0] bg-white p-0.5 font-mono text-[11px]").children(
-          ...tabs.map((t) =>
-            h.button
-              .key(t.id)
-              .attr("type", "button")
-              .attr("data-testid", `connect-${t.id}`)
-              .on("click", ScoutMessage.SelectedConnectTab({ tab: t.id }))
-              .class(
-                `cursor-pointer rounded-md px-2.5 py-1 transition ${
-                  model.connectTab === t.id
-                    ? "bg-[#1a1614] font-medium text-white"
-                    : "text-[#575049] hover:text-[#1a1614]"
-                }`
-              )
-              .children(t.label)
+          h.div.class("inline-flex flex-wrap rounded-lg border border-[#e5ddd0] bg-white p-0.5 font-mono text-[11px]").children(
+            ...tabs.map((t) =>
+              h.button
+                .key(t.id)
+                .attr("type", "button")
+                .attr("data-testid", `connect-${t.id}`)
+                .on("click", ScoutMessage.SelectedConnectTab({ tab: t.id }))
+                .class(
+                  `cursor-pointer rounded-md px-2.5 py-1 transition ${
+                    model.connectTab === t.id
+                      ? "bg-[#1a1614] font-medium text-white"
+                      : "text-[#575049] hover:text-[#1a1614]"
+                  }`
+                )
+                .children(t.label)
+            )
           )
-        )
+        ),
+        h.p.class("mt-1.5 font-mono text-[11px] text-[#78716c]").children(current.subtitle)
       ),
       h.div.class("bg-[#141312]").children(
         h.div.class("flex items-center justify-between border-b border-[#24201e] px-4 py-2 font-mono text-[10.5px]").children(
@@ -1536,7 +1536,7 @@ const renderConnectAgentCard = (h: H, model: ScoutModelType) => {
             .children(model.copiedKey === `connect-${current.id}` ? "Copied" : "Copy")
         ),
         h.pre
-          .class("overflow-x-auto px-4 py-3.5 font-mono text-xs leading-6 text-[#faf7f2]")
+          .class("min-h-[156px] overflow-x-auto px-4 py-3.5 font-mono text-xs leading-6 text-[#faf7f2]")
           .children(
             ...(current.lang === "json" ? renderTokens(h, tokenizeJson(current.code)) : [current.code])
           )

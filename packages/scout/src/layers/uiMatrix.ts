@@ -124,6 +124,106 @@ export const uiMatrixLayer: ScoutLayer = {
       }
     }
 
+    const tabGroups = (await ctx.page
+      .evaluate(() => {
+        const groups: Array<{
+          groupId: string
+          buttons: Array<{ label: string; selector: string; top: number; left: number; height: number }>
+        }> = []
+        const seen = new Set<Element>()
+        const candidates = Array.from(document.querySelectorAll('[role="tablist"], div, nav'))
+        for (const container of candidates) {
+          if (seen.has(container)) continue
+          const directBtns = Array.from(container.children).filter(
+            (el) => el.tagName === "BUTTON" || el.getAttribute("role") === "tab"
+          )
+          if (directBtns.length < 2 || directBtns.length > 6) continue
+          const style = getComputedStyle(container)
+          if (!/flex|grid/.test(style.display)) continue
+          const rects = directBtns.map((b) => b.getBoundingClientRect())
+          if (rects.some((r) => r.width < 12 || r.height < 12 || r.height > 64)) continue
+          const allSameRow = rects.every((r) => Math.abs(r.top - rects[0]!.top) <= 6)
+          if (!allSameRow) continue
+          const labels = directBtns.map((b) => (b.textContent || b.getAttribute("aria-label") || "").trim())
+          if (labels.some((l) => !l || /delete|remove|logout|sign out|submit|pay|run|reset/i.test(l))) continue
+          seen.add(container)
+          const buttons = directBtns.map((b, idx) => {
+            const r = rects[idx]!
+            const testid = b.getAttribute("data-testid")
+            const selector = testid
+              ? `[data-testid=${JSON.stringify(testid)}]`
+              : `button:has-text(${JSON.stringify(labels[idx]!)})`
+            return {
+              label: labels[idx]!,
+              selector,
+              top: Math.round(r.top + window.scrollY),
+              left: Math.round(r.left + window.scrollX),
+              height: Math.round(r.height)
+            }
+          })
+          groups.push({ groupId: labels.join(" | "), buttons })
+          if (groups.length >= 3) break
+        }
+        return groups
+      })
+      .catch(() => [])) as Array<{
+      groupId: string
+      buttons: Array<{ label: string; selector: string; top: number; left: number; height: number }>
+    }>
+
+    for (const group of tabGroups) {
+      const baseTop = group.buttons[0]!.top
+      const baseLeft = group.buttons[0]!.left
+      for (const btn of group.buttons.slice(1)) {
+        await ctx.page.locator(btn.selector).first().click({ timeout: 1200 }).catch(() => {})
+        await ctx.page.waitForTimeout(80)
+        const after = (await ctx.page
+          .evaluate(
+            ({ firstSel, activeSel }) => {
+              const first = document.querySelector(firstSel)
+              const active = document.querySelector(activeSel)
+              if (!first || !active) return null
+              const fr = first.getBoundingClientRect()
+              const ar = active.getBoundingClientRect()
+              return {
+                firstTop: Math.round(fr.top + window.scrollY),
+                firstLeft: Math.round(fr.left + window.scrollX),
+                activeTop: Math.round(ar.top + window.scrollY)
+              }
+            },
+            { firstSel: group.buttons[0]!.selector, activeSel: btn.selector }
+          )
+          .catch(() => null)) as { firstTop: number; firstLeft: number; activeTop: number } | null
+        if (!after) continue
+        const jumpY = Math.max(Math.abs(after.firstTop - baseTop), Math.abs(after.activeTop - baseTop))
+        const jumpX = Math.abs(after.firstLeft - baseLeft)
+        if (jumpY >= 8 || jumpX >= 24) {
+          findings.push({
+            id: makeFindingId("ui:matrix", `menu-layout-shift:${group.groupId}:${btn.label}`),
+            layer: "ui:matrix",
+            kind: "bug",
+            severity: jumpY >= 24 || jumpX >= 60 ? "high" : "medium",
+            confidence: 0.96,
+            impactScore: Math.round(severityWeight(jumpY >= 24 || jumpX >= 60 ? "high" : "medium") + Math.min(35, jumpY)),
+            title: `Menu layout shift on "${btn.label}": tab bar jumped ${jumpY}px vertically, ${jumpX}px horizontally`,
+            attribution: `${btn.selector} in [${group.groupId}]`,
+            detail: `Clicking "${btn.label}" shifted the switcher bar from (${baseLeft}, ${baseTop}) to (${after.firstLeft}, ${after.firstTop}) — dynamic sibling text likely wrapped the flex header onto a second line.`,
+            metric: { name: "menu_shift_px", value: Math.max(jumpY, jumpX), unit: "px", threshold: 8 },
+            repro: [`Open ${ctx.url}`, `Click "${btn.label}" (${btn.selector})`],
+            fixHint: "Give the switcher its own non-wrapping header row or reserve fixed width/height so sibling subtitle length cannot wrap the menu.",
+            verifySpec: {
+              url: ctx.url,
+              layer: "ui:matrix",
+              checkId: `menu-layout-shift:${group.groupId}:${btn.label}`,
+              baselineValue: Math.max(jumpY, jumpX)
+            }
+          })
+          break
+        }
+      }
+      await ctx.page.locator(group.buttons[0]!.selector).first().click({ timeout: 1000 }).catch(() => {})
+    }
+
     return findings
   }
 }
