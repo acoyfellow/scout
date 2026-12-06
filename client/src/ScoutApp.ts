@@ -78,10 +78,10 @@ mountScoutDiagnostics({
 
 const renderHero = (h: H) =>
   h.section.class("mx-auto max-w-3xl pt-8 pb-6 text-center sm:pt-12 sm:pb-8").children(
-    h.h2.class("text-3xl font-semibold leading-[1.08] tracking-[-0.035em] text-[#1a1614] sm:text-[44px]").children(
+    h.h2.class("text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.035em] text-[#1a1614] sm:text-[44px]").children(
       "Catch UI bugs, leaks & slow paths in one sweep."
     ),
-    h.p.class("mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[#575049] sm:text-base").children(
+    h.p.class("mx-auto mt-3 max-w-xl text-balance text-sm leading-relaxed text-[#575049] sm:text-base").children(
       "Point Scout at any URL or PR preview. One run sweeps state invariants, WASM TLA+ / Spock traces, Semguard static rules, DOM leak culprits, boot waterfalls, and input latency."
     )
   )
