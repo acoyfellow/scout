@@ -177,8 +177,12 @@ export const renderPerfObserverScript = (): string => `(() => {
       : null;
 
     const bottlenecks = [];
-    if (topLongFrames[0] && topLongFrames[0].durationMs >= 100) {
-      const f = topLongFrames[0];
+    const realLongFrames = topLongFrames.filter((f) => {
+      const scriptMs = (f.scripts || []).reduce((s, x) => s + (x.durationMs || 0), 0);
+      return f.durationMs >= 120 && (scriptMs >= 50 || f.blockingMs >= 250);
+    });
+    if (realLongFrames[0]) {
+      const f = realLongFrames[0];
       const topScript = f.scripts[0];
       const culprit = topScript
         ? (topScript.sourceURL || topScript.invoker || "inline") + (topScript.fn ? "#" + topScript.fn : "") + " (" + topScript.durationMs + "ms)"
@@ -569,10 +573,20 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
       const cs = getComputedStyle(el);
       const l1 = relLuminance(cs.color);
       let bg = cs.backgroundColor;
+      let bgImg = cs.backgroundImage;
       let cur = el;
-      while (cur && (!bg || bg === "rgba(0, 0, 0, 0)" || bg === "transparent")) {
+      while (cur && (!bg || bg === "rgba(0, 0, 0, 0)" || bg === "transparent") && (!bgImg || bgImg === "none")) {
         cur = cur.parentElement;
-        if (cur) bg = getComputedStyle(cur).backgroundColor;
+        if (cur) {
+          const pcs = getComputedStyle(cur);
+          bg = pcs.backgroundColor;
+          bgImg = pcs.backgroundImage;
+        }
+      }
+      if ((!bg || bg === "rgba(0, 0, 0, 0)" || bg === "transparent") && bgImg && bgImg !== "none") {
+        const stops = bgImg.match(/rgba?\\([^)]+\\)/g);
+        if (!stops || stops.length === 0) continue;
+        bg = stops[0];
       }
       const l2 = relLuminance(bg);
       if (l1 === null || l2 === null) continue;

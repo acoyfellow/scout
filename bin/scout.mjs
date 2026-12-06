@@ -11,6 +11,18 @@ import {
   runConformanceHunt,
   runSpecGuidedChaos
 } from "../packages/scout/src/everystate.ts"
+import {
+  attachNetworkCollector,
+  BUILTIN_LAYERS,
+  findingsFromInvariants,
+  findingsFromPerfSnapshot,
+  formatAgentReport,
+  loadCustomLayers,
+  loadFindingReceipt,
+  resolveLayers,
+  runLayers,
+  saveSweepReceipts
+} from "../packages/scout/src/layers/runner.ts"
 
 const args = process.argv.slice(2)
 const cmd = args[0]
@@ -23,6 +35,8 @@ Usage:
   scout diff <baseline-url> <candidate-url> [--inject] [--auto] [--steps N] [--throttle cpu=4,net=fast3g] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
   scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--cmux surface:N] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
   scout bench <url> [--vs <baseline-url>] [--runs 3] [--steps 5] [--throttle cpu=4,net=fast3g] [--inject] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--json]
+  scout sweep <url> [--pack fast|deep|perf|bugs] [--layers id1,id2] [--inject] [--throttle cpu=4,net=fast3g] [--agent] [--no-receipts] [--json]
+  scout verify <finding-id-or-json> [--inject] [--json]
 
 Env auth (avoids secrets in argv / ps):
   SCOUT_CF_ACCESS_TOKEN              Sent as cf-access-token header
@@ -41,6 +55,8 @@ if (!cmd || cmd === "-h" || cmd === "--help") {
 }
 
 const jsonMode = args.includes("--json")
+const agentMode = args.includes("--agent")
+const noReceipts = args.includes("--no-receipts")
 const autoMode = args.includes("--auto")
 const injectMode = args.includes("--inject")
 const extraHeaders = {}
@@ -61,6 +77,8 @@ let maxSteps = null
 let throttleSpec = null
 let vsUrl = null
 let benchRuns = 3
+let packName = null
+let explicitLayers = null
 const positional = []
 
 for (let i = 0; i < args.length; i++) {
@@ -124,6 +142,17 @@ for (let i = 0; i < args.length; i++) {
   if (arg === "--runs") {
     const parsed = Number(args[++i])
     if (Number.isFinite(parsed) && parsed > 0) benchRuns = Math.min(10, Math.floor(parsed))
+    continue
+  }
+  if (arg === "--pack") {
+    packName = args[++i] ?? null
+    continue
+  }
+  if (arg === "--layers") {
+    explicitLayers = (args[++i] ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
     continue
   }
   if (arg.startsWith("-")) continue
@@ -246,7 +275,14 @@ const applyThrottle = async (page, spec) => {
   if (netProfile) await cdp.send("Network.emulateNetworkConditions", netProfile)
 }
 
-const openScoutPage = async (browser, url, recordOut = null, reuseContext = false, forcePerf = false) => {
+const openScoutPage = async (
+  browser,
+  url,
+  recordOut = null,
+  reuseContext = false,
+  forcePerf = false,
+  onBeforeNavigate = null
+) => {
   const targetOrigin = new URL(url)
   const recDir = recordOut ? path.join(os.tmpdir(), `scout-rec-${Date.now()}-${Math.random().toString(16).slice(2)}`) : null
   if (recDir) mkdirSync(recDir, { recursive: true })
@@ -280,6 +316,11 @@ const openScoutPage = async (browser, url, recordOut = null, reuseContext = fals
     await page.setExtraHTTPHeaders(extraHeaders)
   }
   await applyThrottle(page, throttleSpec)
+  let cdp = null
+  if (onBeforeNavigate) {
+    cdp = await page.context().newCDPSession(page).catch(() => null)
+    await onBeforeNavigate({ page, cdp })
+  }
   const waitScoutReady = async () => {
     await page.waitForFunction(() => Boolean(window.__SCOUT__ && typeof window.__SCOUT__.callTool === "function"), {
       timeout: 15000
@@ -341,7 +382,7 @@ const openScoutPage = async (browser, url, recordOut = null, reuseContext = fals
       if (recDir) rmSync(recDir, { recursive: true, force: true })
     }
   }
-  return { context, page, callTool, finish }
+  return { context, page, cdp, callTool, finish }
 }
 
 const browser = cmuxSurface
@@ -649,6 +690,149 @@ try {
       console.log("")
     }
     process.exitCode = regressions.length > 0 || cand.invariantFailures > 0 ? 1 : 0
+  } else if (cmd === "sweep" || cmd === "verify") {
+    let targetUrl = positional[1]
+    let verifyReceipt = null
+    if (cmd === "verify") {
+      if (!targetUrl) {
+        usage()
+        process.exit(2)
+      }
+      verifyReceipt = loadFindingReceipt(process.cwd(), targetUrl)
+      if (!verifyReceipt || !verifyReceipt.verifySpec) {
+        throw new Error(`Finding receipt not found: ${targetUrl}`)
+      }
+      targetUrl = verifyReceipt.verifySpec.url
+      if (verifyReceipt.verifySpec.layer && !verifyReceipt.verifySpec.layer.startsWith("core:")) {
+        explicitLayers = [verifyReceipt.verifySpec.layer]
+      } else {
+        explicitLayers = []
+      }
+    }
+    if (!targetUrl) {
+      usage()
+      process.exit(2)
+    }
+
+    const sweepStart = Date.now()
+    const customLayers = await loadCustomLayers(process.cwd())
+    const allLayers = [...BUILTIN_LAYERS, ...customLayers]
+    const activeLayers =
+      cmd === "verify" && explicitLayers && explicitLayers.length === 0
+        ? []
+        : resolveLayers(allLayers, packName, explicitLayers)
+
+    let collector = null
+    const session = await openScoutPage(
+      browser,
+      targetUrl,
+      recordFile,
+      Boolean(cdpUrl),
+      true,
+      async ({ page, cdp }) => {
+        collector = attachNetworkCollector(page)
+        const caps = new Set(["dom", "fetch", "network", "keyboard", "viewport"])
+        if (cdp) caps.add("cdp")
+        for (const layer of activeLayers) {
+          if (layer.beforeNavigate && layer.needs.every((c) => caps.has(c))) {
+            await layer.beforeNavigate({ page, cdp, capabilities: caps }).catch(() => {})
+          }
+        }
+      }
+    )
+
+    try {
+      await session.page.waitForTimeout(800)
+      const actionsRes = await session.callTool("diag_actions", {}).catch(() => ({ actions: [] }))
+      const discoveredActions = Array.isArray(actionsRes.actions) ? actionsRes.actions : []
+      const inv = await session.callTool("diag_invariants", {}).catch(() => ({ checks: [] }))
+      const perfSnap = await session.page
+        .evaluate(() => (window.__SCOUT_PERF__ ? window.__SCOUT_PERF__.snapshot() : null))
+        .catch(() => null)
+
+      const seedFindings = [
+        ...findingsFromInvariants(targetUrl, inv),
+        ...findingsFromPerfSnapshot(targetUrl, perfSnap)
+      ]
+
+      const caps = new Set(["dom", "fetch", "network", "keyboard", "viewport"])
+      if (session.cdp) caps.add("cdp")
+
+      const { findings, timings } = await runLayers(
+        activeLayers,
+        {
+          url: targetUrl,
+          page: session.page,
+          cdp: session.cdp,
+          callTool: session.callTool,
+          capabilities: caps,
+          networkLog: collector?.networkLog ?? [],
+          wsEvents: collector?.wsEvents ?? [],
+          consoleLog: collector?.consoleLog ?? [],
+          pageErrors: collector?.pageErrors ?? [],
+          discoveredActions
+        },
+        seedFindings
+      )
+
+      if (cmd === "verify" && verifyReceipt) {
+        const match = findings.find(
+          (f) => f.id === verifyReceipt.id || f.verifySpec?.checkId === verifyReceipt.verifySpec?.checkId
+        )
+        const fixed = !match
+        const result = {
+          id: verifyReceipt.id,
+          url: targetUrl,
+          layer: verifyReceipt.layer,
+          status: fixed ? "FIXED" : "STILL_FAIL",
+          durationMs: Date.now() - sweepStart,
+          before: verifyReceipt.metric ?? verifyReceipt.title,
+          after: match ? match.metric ?? match.title : null
+        }
+        if (jsonMode) {
+          console.log(JSON.stringify(result, null, 2))
+        } else {
+          console.log(
+            `\nscout verify ${verifyReceipt.id} (${result.durationMs}ms) — ${result.status}`
+          )
+          if (match) {
+            console.log(`  still failing: ${match.title}`)
+            console.log(`  where: ${match.attribution}`)
+          } else {
+            console.log(`  verified cleared: ${verifyReceipt.title}`)
+          }
+          console.log("")
+        }
+        process.exitCode = fixed ? 0 : 1
+      } else {
+        const report = {
+          url: targetUrl,
+          timestamp: new Date().toISOString(),
+          durationMs: Date.now() - sweepStart,
+          findings,
+          layers: timings,
+          summary: {
+            total: findings.length,
+            bugs: findings.filter((f) => f.kind === "bug").length,
+            perf: findings.filter((f) => f.kind === "perf").length,
+            critical: findings.filter((f) => f.severity === "critical").length,
+            high: findings.filter((f) => f.severity === "high").length
+          }
+        }
+        if (!noReceipts) saveSweepReceipts(process.cwd(), report)
+        if (jsonMode) {
+          console.log(JSON.stringify(report, null, 2))
+        } else {
+          console.log("\n" + formatAgentReport(report) + "\n")
+          if (!agentMode && !noReceipts && report.findings.length > 0) {
+            console.log(`Receipts saved to .scout/findings/ (re-check any one with: scout verify <id>)\n`)
+          }
+        }
+        process.exitCode = findings.some((f) => f.severity === "critical" || f.severity === "high") ? 1 : 0
+      }
+    } finally {
+      await session.finish()
+    }
   } else {
     usage()
     process.exit(2)
