@@ -37,6 +37,7 @@ Usage:
   scout bench <url> [--vs <baseline-url>] [--runs 3] [--steps 5] [--throttle cpu=4,net=fast3g] [--inject] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--json]
   scout sweep <url> [--pack fast|deep|perf|bugs] [--layers id1,id2] [--spock File.spock] [--spock-model name] [--spock-map map.mjs] [--inject] [--throttle cpu=4,net=fast3g] [--agent] [--no-receipts] [--json]
   scout verify <finding-id-or-json> [--inject] [--json]
+  scout onboard <url> [--report /api/scout/report] [--pack fast|deep|perf|bugs] [--no-receipts] [--json]
 
 Env auth (avoids secrets in argv / ps):
   SCOUT_CF_ACCESS_TOKEN              Sent as cf-access-token header
@@ -82,6 +83,7 @@ let explicitLayers = null
 let spockSpecFile = null
 let spockModelName = null
 let spockMapFile = null
+let reportPathOpt = "/api/scout/report"
 const positional = []
 
 for (let i = 0; i < args.length; i++) {
@@ -168,6 +170,10 @@ for (let i = 0; i < args.length; i++) {
   }
   if (arg === "--spock-map") {
     spockMapFile = args[++i] ?? null
+    continue
+  }
+  if (arg === "--report") {
+    reportPathOpt = args[++i] ?? "/api/scout/report"
     continue
   }
   if (arg.startsWith("-")) continue
@@ -705,9 +711,16 @@ try {
       console.log("")
     }
     process.exitCode = regressions.length > 0 || cand.invariantFailures > 0 ? 1 : 0
-  } else if (cmd === "sweep" || cmd === "verify") {
+  } else if (cmd === "sweep" || cmd === "verify" || cmd === "onboard") {
     let targetUrl = positional[1]
     let verifyReceipt = null
+    if (cmd === "onboard") {
+      if (!targetUrl) {
+        usage()
+        process.exit(2)
+      }
+      if (!packName && !explicitLayers) packName = "fast"
+    }
     if (cmd === "verify") {
       if (!targetUrl) {
         usage()
@@ -822,6 +835,43 @@ try {
           console.log("")
         }
         process.exitCode = fixed ? 0 : 1
+      } else if (cmd === "onboard") {
+        const parsedTarget = new URL(targetUrl)
+        const appSlug = parsedTarget.hostname.split(".")[0] || "app"
+        const workerOneLiner = `export default withScout(app, { mode: "prod", appName: ${JSON.stringify(appSlug)}, reportUrl: ${JSON.stringify(reportPathOpt)} })`
+        const honoOneLiner = `app.use("*", scoutMiddleware({ mode: "prod", appName: ${JSON.stringify(appSlug)}, reportUrl: ${JSON.stringify(reportPathOpt)} }))`
+        const ciOneLiner = `npx scout sweep ${targetUrl} --pack fast --inject`
+        const saved = noReceipts ? null : saveSweepReceipts(process.cwd(), targetUrl, findings)
+        const onboardResult = {
+          url: targetUrl,
+          appName: appSlug,
+          durationMs: Date.now() - sweepStart,
+          findingsCount: findings.length,
+          highOrCritical: findings.filter((f) => f.severity === "critical" || f.severity === "high").length,
+          receiptsDir: saved?.dir ?? null,
+          snippets: {
+            worker: `import { withScout } from "@acoyfellow/scout/worker"\n${workerOneLiner}`,
+            hono: `import { scoutMiddleware } from "@acoyfellow/scout/worker"\n${honoOneLiner}`,
+            ci: ciOneLiner
+          },
+          findings
+        }
+        if (jsonMode) {
+          console.log(JSON.stringify(onboardResult, null, 2))
+        } else {
+          console.log(`\nscout onboard ${targetUrl} (${onboardResult.durationMs}ms)`)
+          console.log(`  baseline sweep: ${findings.length} finding(s) (${onboardResult.highOrCritical} high/critical)`)
+          if (saved) console.log(`  receipts: ${saved.dir}`)
+          console.log(`\n  1-line Cloudflare Worker prod watchdog:`)
+          console.log(`    import { withScout } from "@acoyfellow/scout/worker"`)
+          console.log(`    ${workerOneLiner}`)
+          console.log(`\n  1-line Hono prod watchdog:`)
+          console.log(`    import { scoutMiddleware } from "@acoyfellow/scout/worker"`)
+          console.log(`    ${honoOneLiner}`)
+          console.log(`\n  Post-deploy CI gate:`)
+          console.log(`    ${ciOneLiner}\n`)
+        }
+        process.exitCode = onboardResult.highOrCritical > 0 ? 1 : 0
       } else {
         const report = {
           url: targetUrl,

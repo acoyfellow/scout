@@ -29,7 +29,24 @@ node bin/scout.mjs diff "https://scout.customer0.dev/?mode=clean" "https://scout
 # 3. TLA+ model check + live trace conformance + spec-guided chaos replay (everystate WASM)
 node bin/scout.mjs conform "https://scout.customer0.dev/?mode=clean"
 node bin/scout.mjs conform "https://scout.customer0.dev/"
+
+# 4. 1-line prod onboarding + immediate zero-instrumentation baseline sweep
+node bin/scout.mjs onboard https://my.ax.example.com/ --report /api/scout/report
 ```
+
+## 1-line prod watchdog onboarding
+
+```ts
+// Cloudflare Worker (1 line)
+import { withScout } from "@acoyfellow/scout/worker"
+export default withScout(app, { mode: "prod", appName: "my-app", reportUrl: "/api/scout/report" })
+
+// Hono (1 line)
+import { scoutMiddleware } from "@acoyfellow/scout/worker"
+app.use("*", scoutMiddleware({ mode: "prod", appName: "my-app", reportUrl: "/api/scout/report" }))
+```
+
+By default `mode` is `"preview"` (refuses plain production domains). Passing `mode: "prod"` explicitly opts into passive prod watchdog injection with per-release `localStorage` deduplication and `?scout=silent` opt-out.
 
 ## Drop-in preview contract
 

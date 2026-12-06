@@ -7,6 +7,10 @@ export type ScoutWorkerOptions = {
   readonly previewRef?: string
   readonly gitSha?: string
   readonly scriptPath?: string
+  readonly mode?: "preview" | "prod"
+  readonly reportUrl?: string
+  readonly reportSeverities?: readonly ("critical" | "high" | "medium" | "low")[]
+  readonly reportIntervalMs?: number
   readonly isPreviewHost?: (hostname: string, url: URL) => boolean
 }
 
@@ -825,6 +829,50 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
   };
   registerHost(document.modelContext);
   registerHost(navigator.modelContext);
+${
+  options.reportUrl
+    ? `
+  const reportEndpoint = ${JSON.stringify(options.reportUrl)};
+  const reportSeverities = new Set(${JSON.stringify(options.reportSeverities ?? ["critical", "high"])});
+  const reportIntervalMs = Math.max(10000, Number(${JSON.stringify(options.reportIntervalMs ?? 60000)}) || 60000);
+  const isLocalHost = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+  const autoReportEnabled = !isLocalHost && !/[?&](scout=silent|scout_sweep=1)(?:&|$)/.test(location.search);
+  if (autoReportEnabled) {
+    const storageKey = "scout:reported:" + String(${JSON.stringify(options.gitSha ?? "dev")}).slice(0, 12);
+    const loadSent = () => {
+      try { return new Set(JSON.parse(localStorage.getItem(storageKey) || "[]")); } catch { return new Set(); }
+    };
+    const saveSent = (set) => {
+      try { localStorage.setItem(storageKey, JSON.stringify([...set].slice(-80))); } catch {}
+    };
+    const runWatchdog = () => {
+      try {
+        if (document.visibilityState === "hidden") return;
+        const checks = evaluateInvariants();
+        const sent = loadSent();
+        const fresh = checks.filter((c) => !c.ok && reportSeverities.has(c.severity) && !sent.has(c.id));
+        if (fresh.length === 0) return;
+        fresh.forEach((c) => sent.add(c.id));
+        saveSent(sent);
+        const payload = {
+          appName: ${appName},
+          gitSha: ${JSON.stringify(options.gitSha ?? "")},
+          url: location.pathname + location.search,
+          findings: fresh
+        };
+        origFetch(reportEndpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          keepalive: true
+        }).catch(() => {});
+      } catch {}
+    };
+    setTimeout(runWatchdog, 4000);
+    setInterval(runWatchdog, reportIntervalMs);
+  }`
+    : ""
+}
 })();
 `
 }
@@ -840,8 +888,10 @@ export const maybeInjectScoutPreview = async (
   options: ScoutWorkerOptions = {}
 ): Promise<Response> => {
   const url = new URL(request.url)
-  const checkPreview = options.isPreviewHost ?? ((host: string, u: URL) => isPreviewEnvironment(host, u.search))
-  if (!checkPreview(url.hostname, url)) {
+  const checkEnabled =
+    options.isPreviewHost ??
+    (options.mode === "prod" ? () => true : (host: string, u: URL) => isPreviewEnvironment(host, u.search))
+  if (!checkEnabled(url.hostname, url)) {
     return response
   }
 
@@ -881,4 +931,64 @@ export const maybeInjectScoutPreview = async (
   const headers = new Headers(response.headers)
   headers.delete("content-length")
   return new Response(injected, { status: response.status, headers })
+}
+
+type WorkerFetchHandler<Env = unknown, Ctx = unknown> = (
+  request: Request,
+  env: Env,
+  ctx: Ctx
+) => Response | Promise<Response>
+
+type WorkerModule<Env = unknown, Ctx = unknown> = {
+  fetch: WorkerFetchHandler<Env, Ctx>
+  [key: string]: unknown
+}
+
+export function withScout<Env = unknown, Ctx = unknown>(
+  handler: WorkerFetchHandler<Env, Ctx>,
+  options?: ScoutWorkerOptions
+): WorkerFetchHandler<Env, Ctx>
+export function withScout<T extends WorkerModule>(
+  worker: T,
+  options?: ScoutWorkerOptions
+): T
+export function withScout(
+  target: WorkerFetchHandler | WorkerModule,
+  options: ScoutWorkerOptions = {}
+): WorkerFetchHandler | WorkerModule {
+  const scriptPath = options.scriptPath ?? AUTO_SCOUT_PATH
+  const wrapFetch = (fn: WorkerFetchHandler): WorkerFetchHandler => async (request, env, ctx) => {
+    const url = new URL(request.url)
+    if (url.pathname === scriptPath) {
+      const candidate = await maybeInjectScoutPreview(request, new Response("Not Found", { status: 404 }), options)
+      if (candidate.status === 200) return candidate
+    }
+    const response = await fn(request, env, ctx)
+    return maybeInjectScoutPreview(request, response, options)
+  }
+  if (typeof target === "function") {
+    return wrapFetch(target)
+  }
+  return {
+    ...target,
+    fetch: wrapFetch(target.fetch.bind(target))
+  }
+}
+
+type HonoLikeContext = {
+  req: { raw: Request; url: string }
+  res: Response
+}
+
+export const scoutMiddleware = (options: ScoutWorkerOptions = {}) => {
+  const scriptPath = options.scriptPath ?? AUTO_SCOUT_PATH
+  return async (c: HonoLikeContext, next: () => Promise<void>): Promise<Response | void> => {
+    const url = new URL(c.req.url)
+    if (url.pathname === scriptPath) {
+      const candidate = await maybeInjectScoutPreview(c.req.raw, new Response("Not Found", { status: 404 }), options)
+      if (candidate.status === 200) return candidate
+    }
+    await next()
+    c.res = await maybeInjectScoutPreview(c.req.raw, c.res, options)
+  }
 }

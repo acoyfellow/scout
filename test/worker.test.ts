@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { AUTO_SCOUT_PATH, maybeInjectScoutPreview, renderPerfObserverScript } from "../packages/scout/src/worker"
+import {
+  AUTO_SCOUT_PATH,
+  maybeInjectScoutPreview,
+  renderPerfObserverScript,
+  scoutMiddleware,
+  withScout
+} from "../packages/scout/src/worker"
 
 describe("maybeInjectScoutPreview Worker middleware", () => {
   it("leaves production HTML byte-identical and injects /__scout/auto.js only on preview hosts", async () => {
@@ -38,5 +44,51 @@ describe("maybeInjectScoutPreview Worker middleware", () => {
     expect(body).toContain("diag_perf")
     expect(() => new Function(body)).not.toThrow()
     expect(() => new Function(renderPerfObserverScript())).not.toThrow()
+  })
+
+  it("supports 1-line prod onboarding via withScout and scoutMiddleware with passive deduped reporting", async () => {
+    const html = "<!doctype html><html><head><title>Prod</title></head><body>live</body></html>"
+
+    const worker = withScout(
+      {
+        async fetch(_req: Request, _env: unknown, _ctx: unknown) {
+          return new Response(html, { headers: { "Content-Type": "text/html" } })
+        }
+      },
+      { mode: "prod", appName: "my-ax", gitSha: "abc123456789", reportUrl: "/api/scout/report" }
+    )
+
+    const prodPage = await worker.fetch(new Request("https://my.ax.example.com/"), {}, {})
+    expect(await prodPage.text()).toContain(`<script type="module" src="${AUTO_SCOUT_PATH}"></script>`)
+
+    const prodScript = await worker.fetch(new Request(`https://my.ax.example.com${AUTO_SCOUT_PATH}`), {}, {})
+    expect(prodScript.status).toBe(200)
+    const scriptBody = await prodScript.text()
+    expect(scriptBody).toContain('"/api/scout/report"')
+    expect(scriptBody).toContain("scout=silent")
+    expect(scriptBody).toContain("scout:reported:")
+    expect(() => new Function(scriptBody)).not.toThrow()
+
+    const fnWorker = withScout(
+      () => new Response(html, { headers: { "Content-Type": "text/html" } }),
+      { mode: "prod", appName: "fn-app" }
+    )
+    const fnPage = await fnWorker(new Request("https://fn.example.com/"), {}, {})
+    expect(await fnPage.text()).toContain(AUTO_SCOUT_PATH)
+
+    const mw = scoutMiddleware({ mode: "prod", appName: "hono-app", reportUrl: "/api/scout/report" })
+    const scriptCtx = {
+      req: { raw: new Request(`https://hono.example.com${AUTO_SCOUT_PATH}`), url: `https://hono.example.com${AUTO_SCOUT_PATH}` },
+      res: new Response("Not Found", { status: 404 })
+    }
+    const directScript = await mw(scriptCtx, async () => {})
+    expect(directScript?.status).toBe(200)
+
+    const htmlCtx = {
+      req: { raw: new Request("https://hono.example.com/"), url: "https://hono.example.com/" },
+      res: new Response(html, { headers: { "Content-Type": "text/html" } })
+    }
+    await mw(htmlCtx, async () => {})
+    expect(await htmlCtx.res.text()).toContain(AUTO_SCOUT_PATH)
   })
 })
