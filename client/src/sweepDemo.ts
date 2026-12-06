@@ -1,11 +1,4 @@
 import { Command } from "@effect/ui"
-import {
-  CHECKOUT_CONFORMANCE_PLAN,
-  CHECKOUT_TLA_SPEC,
-  initEverystateWasm,
-  runConformanceHunt
-} from "../../packages/scout/src/everystate"
-import { defaultHuntPlan, runCoverageHunt } from "../../packages/scout/src/hunter"
 import { Effect } from "effect"
 import {
   dispatchBridgeMessage,
@@ -133,7 +126,7 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
 
       if (enabled.has("mem:idle")) {
         dispatchBridgeMessage(
-          ScoutMessage.LiveActivity({ control: null, banner: "mem:idle — sampling 350ms true-idle DOM mutations..." })
+          ScoutMessage.LiveActivity({ banner: "mem:idle — sampling 350ms true-idle DOM mutations..." })
         )
         const t0 = performance.now()
         const foundBefore = findings.length
@@ -160,19 +153,20 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
 
       if (enabled.has("spec:everystate")) {
         dispatchBridgeMessage(
-          ScoutMessage.LiveActivity({ control: "coupon", banner: "spec:everystate — checking WASM Checkout.tla model & live trace..." })
+          ScoutMessage.LiveActivity({ banner: "spec:everystate — checking WASM Checkout.tla model & live trace..." })
         )
         const t0 = performance.now()
         const foundBefore = findings.length
+        const es = await import("../../packages/scout/src/everystate")
         if (!sweepWasmReady) {
           const res = await fetch("/everystate.wasm")
           if (res.ok) {
-            await initEverystateWasm(res)
+            await es.initEverystateWasm(res)
             sweepWasmReady = true
           }
         }
         if (sweepWasmReady) {
-          const conf = await runConformanceHunt(handle.callTool, CHECKOUT_TLA_SPEC, CHECKOUT_CONFORMANCE_PLAN)
+          const conf = await es.runConformanceHunt(handle.callTool, es.CHECKOUT_TLA_SPEC, es.CHECKOUT_CONFORMANCE_PLAN)
           wasmStates = conf.modelCheck.distinct
           if (conf.status !== "conforms") {
             const stepLabel = conf.shrunkSteps.map((s) => s.label).join(" -> ") || "apply_coupon(SAVE50)"
@@ -201,11 +195,12 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
 
       if (enabled.has("core:invariants")) {
         dispatchBridgeMessage(
-          ScoutMessage.LiveActivity({ control: "submit", banner: "core:invariants — fuzzing state machine, races & fault injection..." })
+          ScoutMessage.LiveActivity({ banner: "core:invariants — fuzzing state machine, races & fault injection..." })
         )
         const t0 = performance.now()
         const foundBefore = findings.length
-        const hunt = await runCoverageHunt(handle.callTool, { steps: defaultHuntPlan() })
+        const hunter = await import("../../packages/scout/src/hunter")
+        const hunt = await hunter.runCoverageHunt(handle.callTool, { steps: hunter.defaultHuntPlan() })
         statesExplored = hunt.uniqueStates
         stepsExecuted = hunt.stepsExecuted
         for (const f of hunt.findings) {
@@ -234,7 +229,7 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
 
       if (enabled.has("perf:waterfall")) {
         dispatchBridgeMessage(
-          ScoutMessage.LiveActivity({ control: "filter:all", banner: "perf:waterfall — measuring /api/catalog boot waterfall..." })
+          ScoutMessage.LiveActivity({ banner: "perf:waterfall — measuring /api/catalog boot waterfall..." })
         )
         const t0 = performance.now()
         const foundBefore = findings.length
@@ -269,7 +264,7 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
 
       if (enabled.has("perf:inp")) {
         dispatchBridgeMessage(
-          ScoutMessage.LiveActivity({ control: "filter:security", banner: "perf:inp — measuring click-to-paint latency..." })
+          ScoutMessage.LiveActivity({ banner: "perf:inp — measuring click-to-paint latency..." })
         )
         const t0 = performance.now()
         const foundBefore = findings.length
@@ -324,7 +319,7 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
       }
 
       findings.sort((a, b) => b.impactScore - a.impactScore)
-      dispatchBridgeMessage(ScoutMessage.LiveActivity({ control: null, banner: null }))
+      dispatchBridgeMessage(ScoutMessage.LiveActivity({ banner: null }))
 
       return ScoutMessage.SweepFinished({
         durationMs: Math.round(performance.now() - sweepStart),

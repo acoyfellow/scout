@@ -7,6 +7,7 @@ import { inputLatencyLayer } from "./inputLatency.ts"
 import { memLeaksLayer } from "./memLeaks.ts"
 import { netHygieneLayer } from "./netHygiene.ts"
 import { secHygieneLayer } from "./secHygiene.ts"
+import { semguardLayer } from "./semguardLayer.ts"
 import { spockLayer } from "./spockLayer.ts"
 import { streamChaosLayer } from "./streamChaos.ts"
 import { uiMatrixLayer } from "./uiMatrix.ts"
@@ -32,15 +33,16 @@ export const BUILTIN_LAYERS: readonly ScoutLayer[] = [
   inputLatencyLayer,
   memLeaksLayer,
   streamChaosLayer,
-  spockLayer
+  spockLayer,
+  semguardLayer
 ]
 
 export const LAYER_PACKS: Record<string, readonly string[]> = {
-  fast: ["cdp:coverage", "net:hygiene", "ui:matrix", "sec:hygiene", "spec:spock"],
+  fast: ["cdp:coverage", "net:hygiene", "ui:matrix", "sec:hygiene", "spec:spock", "static:semguard"],
   deep: BUILTIN_LAYERS.map((l) => l.id),
   all: BUILTIN_LAYERS.map((l) => l.id),
   perf: ["cdp:coverage", "net:hygiene", "perf:frames", "perf:inp"],
-  bugs: ["ui:matrix", "sec:hygiene", "mem:leaks", "chaos:stream", "spec:spock"]
+  bugs: ["ui:matrix", "sec:hygiene", "mem:leaks", "chaos:stream", "spec:spock", "static:semguard"]
 }
 
 export const loadCustomLayers = async (cwd: string): Promise<readonly ScoutLayer[]> => {

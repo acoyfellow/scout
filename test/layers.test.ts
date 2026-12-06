@@ -54,7 +54,14 @@ describe("scout layers spine", () => {
   it("resolves fast vs deep packs and capability-gates cdp layers cleanly", async () => {
     const fast = resolveLayers(BUILTIN_LAYERS, "fast", null)
     const deep = resolveLayers(BUILTIN_LAYERS, "deep", null)
-    expect(fast.map((l) => l.id)).toEqual(["cdp:coverage", "net:hygiene", "ui:matrix", "sec:hygiene", "spec:spock"])
+    expect(fast.map((l) => l.id)).toEqual([
+      "cdp:coverage",
+      "net:hygiene",
+      "ui:matrix",
+      "sec:hygiene",
+      "spec:spock",
+      "static:semguard"
+    ])
     expect(deep.map((l) => l.id)).toContain("perf:frames")
     expect(deep.map((l) => l.id)).toContain("perf:inp")
     expect(deep.map((l) => l.id)).toContain("mem:leaks")

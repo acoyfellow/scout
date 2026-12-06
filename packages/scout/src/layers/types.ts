@@ -90,6 +90,7 @@ export interface LayerContext {
   readonly spockSpec?: string | null
   readonly spockModel?: string | null
   readonly spockMap?: string | null
+  readonly semguardRoot?: string | null
   readonly discoveredActions: readonly {
     readonly name: string
     readonly examples?: readonly Record<string, unknown>[]

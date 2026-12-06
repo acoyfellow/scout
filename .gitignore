@@ -1,4 +1,5 @@
 node_modules/
+.scout/
 client/dist/
 client/public/everystate.wasm
 .shots/

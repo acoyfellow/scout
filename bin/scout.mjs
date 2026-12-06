@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process"
-import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs"
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -33,11 +33,11 @@ const usage = () => {
   console.log(`scout — autonomous WebMCP bug hunter, differential PR oracle & TLA+ conformance driver
 
 Usage:
-  scout hunt <preview-url> [--inject] [--auto] [--steps N] [--throttle cpu=4,net=fast3g] [--cmux surface:N] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
+  scout hunt <preview-url> [--inject] [--auto] [--steps N] [--throttle cpu=4,net=fast3g] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
   scout diff <baseline-url> <candidate-url> [--inject] [--auto] [--steps N] [--throttle cpu=4,net=fast3g] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
-  scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--cmux surface:N] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
+  scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
   scout bench <url> [--vs <baseline-url>] [--runs 3] [--steps 5] [--throttle cpu=4,net=fast3g] [--inject] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--json]
-  scout sweep <url> [--pack fast|deep|perf|bugs] [--layers id1,id2] [--spock File.spock] [--spock-model name] [--spock-map map.mjs] [--inject] [--throttle cpu=4,net=fast3g] [--agent] [--no-receipts] [--json]
+  scout sweep <url> [--pack fast|deep|perf|bugs] [--layers id1,id2] [--spock File.spock] [--spock-model name] [--spock-map map.mjs] [--semguard dir] [--inject] [--throttle cpu=4,net=fast3g] [--agent] [--no-receipts] [--json]
   scout verify <finding-id-or-json> [--inject] [--json]
   scout mcp
   scout onboard <url> [--report /api/scout/report] [--pack fast|deep|perf|bugs] [--no-receipts] [--json]
@@ -79,7 +79,6 @@ let configFile = null
 let recordFile = null
 let storageStateFile = null
 let cdpUrl = null
-let cmuxSurface = null
 let maxSteps = null
 let throttleSpec = null
 let vsUrl = null
@@ -89,6 +88,7 @@ let explicitLayers = null
 let spockSpecFile = null
 let spockModelName = null
 let spockMapFile = null
+let semguardRootDir = null
 let reportPathOpt = "/api/scout/report"
 const positional = []
 
@@ -133,10 +133,6 @@ for (let i = 0; i < args.length; i++) {
     cdpUrl = args[++i] ?? null
     continue
   }
-  if (arg === "--cmux") {
-    cmuxSurface = args[++i] ?? null
-    continue
-  }
   if (arg === "--steps") {
     const parsed = Number(args[++i])
     if (Number.isFinite(parsed) && parsed > 0) maxSteps = Math.floor(parsed)
@@ -178,6 +174,15 @@ for (let i = 0; i < args.length; i++) {
     spockMapFile = args[++i] ?? null
     continue
   }
+  if (arg === "--semguard") {
+    const nextArg = args[i + 1]
+    if (nextArg && !nextArg.startsWith("-")) {
+      semguardRootDir = args[++i]
+    } else {
+      semguardRootDir = process.cwd()
+    }
+    continue
+  }
   if (arg === "--report") {
     reportPathOpt = args[++i] ?? "/api/scout/report"
     continue
@@ -207,73 +212,6 @@ const buildDiscoveredPlan = async (callTool) => {
     }
   }
   return maxSteps ? steps.slice(0, maxSteps) : steps
-}
-
-const openCmuxPage = async (surface, url) => {
-  const targetOrigin = new URL(url)
-  const runCmux = (cmuxArgs) =>
-    execFileSync("cmux", ["browser", "--surface", surface, ...cmuxArgs], {
-      encoding: "utf8",
-      maxBuffer: 10 * 1024 * 1024
-    }).trim()
-
-  const autoScript = injectMode
-    ? renderAutoScoutScript({
-        appName: targetOrigin.hostname,
-        previewRef: targetOrigin.hostname
-      })
-    : null
-
-  const currentUrl = runCmux(["get", "url"])
-  if (currentUrl !== url) {
-    runCmux(["goto", url])
-    try {
-      runCmux(["wait", "--load-state", "complete", "--timeout-ms", "15000"])
-    } catch {}
-    await new Promise((r) => setTimeout(r, 800))
-  }
-
-  const landed = new URL(runCmux(["get", "url"]))
-  const redirectedToAuth =
-    landed.hostname !== targetOrigin.hostname &&
-    /sso|login|auth|access|okta|idp/i.test(landed.hostname + landed.pathname)
-  if (redirectedToAuth) {
-    throw new Error(`AUTH_REDIRECT: ${url} redirected to ${landed.origin}${landed.pathname} in cmux ${surface}.`)
-  }
-
-  const ensureScout = () => {
-    const ready = runCmux(["eval", "Boolean(window.__SCOUT__ && typeof window.__SCOUT__.callTool === 'function')"])
-    if (ready === "true") return
-    if (autoScript) {
-      const b64 = Buffer.from(autoScript, "utf8").toString("base64")
-      runCmux(["eval", "window.__SCOUT_B64__=''"])
-      for (let i = 0; i < b64.length; i += 2800) {
-        const chunk = b64.slice(i, i + 2800)
-        runCmux(["eval", `window.__SCOUT_B64__+=${JSON.stringify(chunk)};1`])
-      }
-      runCmux(["eval", "const __s=atob(window.__SCOUT_B64__);delete window.__SCOUT_B64__;(0,eval)(__s);Boolean(window.__SCOUT__)"])
-      return
-    }
-    throw new Error(`window.__SCOUT__ not found in cmux ${surface}. Pass --inject to mount auto-scout.`)
-  }
-
-  ensureScout()
-
-  const callTool = async (name, input = {}) => {
-    ensureScout()
-    const expr = `Promise.resolve(window.__SCOUT__.callTool(${JSON.stringify(name)}, ${JSON.stringify(input)})).then((r) => JSON.stringify(r))`
-    const raw = runCmux(["eval", expr])
-    try {
-      return JSON.parse(raw)
-    } catch {
-      return { raw }
-    }
-  }
-
-  return {
-    callTool,
-    finish: async () => {}
-  }
 }
 
 const NET_PROFILES = {
@@ -412,12 +350,35 @@ const openScoutPage = async (
   return { context, page, cdp, callTool, finish }
 }
 
-const browser = cmuxSurface
-  ? null
-  : await (async () => {
-      const { chromium } = await loadPlaywright()
-      return cdpUrl ? chromium.connectOverCDP(cdpUrl) : chromium.launch()
-    })()
+const findFallbackChromium = () => {
+  const cacheDir = path.join(os.homedir(), "Library", "Caches", "ms-playwright")
+  if (existsSync(cacheDir)) {
+    const dirs = readdirSync(cacheDir)
+      .filter((d) => d.startsWith("chromium_headless_shell-"))
+      .sort()
+      .reverse()
+    for (const d of dirs) {
+      for (const sub of ["chrome-headless-shell-mac-arm64", "chrome-headless-shell-mac-x64", "chrome-linux"]) {
+        const candidate = path.join(cacheDir, d, sub, "chrome-headless-shell")
+        if (existsSync(candidate)) return candidate
+      }
+    }
+  }
+  const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  return existsSync(chrome) ? chrome : null
+}
+
+const browser = await (async () => {
+  const { chromium } = await loadPlaywright()
+  if (cdpUrl) return chromium.connectOverCDP(cdpUrl)
+  try {
+    return await chromium.launch()
+  } catch (err) {
+    const fallback = findFallbackChromium()
+    if (fallback) return chromium.launch({ executablePath: fallback })
+    throw err
+  }
+})()
 
 try {
   if (cmd === "hunt") {
@@ -426,9 +387,7 @@ try {
       usage()
       process.exit(2)
     }
-    const session = cmuxSurface
-      ? await openCmuxPage(cmuxSurface, url)
-      : await openScoutPage(browser, url, recordFile, Boolean(cdpUrl))
+    const session = await openScoutPage(browser, url, recordFile, Boolean(cdpUrl))
     const { callTool } = session
     const actionsInfo = await callTool("diag_actions", {})
     const actionNames = new Set((actionsInfo.actions ?? []).map((a) => a.name))
@@ -531,9 +490,7 @@ try {
         brokenConfigs: []
       }
     }
-    const session = cmuxSurface
-      ? await openCmuxPage(cmuxSurface, url)
-      : await openScoutPage(browser, url, recordFile, Boolean(cdpUrl))
+    const session = await openScoutPage(browser, url, recordFile, Boolean(cdpUrl))
     const { callTool } = session
     const report = await runConformanceHunt(callTool, bundle, CHECKOUT_CONFORMANCE_PLAN)
     const guided = bundle.brokenConfigs && bundle.brokenConfigs.length > 0
@@ -807,6 +764,7 @@ try {
           spockSpec: spockSpecFile ? path.resolve(spockSpecFile) : null,
           spockModel: spockModelName,
           spockMap: spockMapFile ? path.resolve(spockMapFile) : null,
+          semguardRoot: semguardRootDir ? path.resolve(semguardRootDir) : null,
           discoveredActions
         },
         seedFindings

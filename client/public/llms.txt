@@ -1,6 +1,6 @@
 # scout
 
-> Pluggable browser bug, leak, speed & formal-spec verification engine built for coding agents.
+> Pluggable browser bug, leak, speed, formal-spec & static-rule verification engine built for coding agents.
 
 - Live demo: https://scout.customer0.dev/
 - Agent skill (drop-in): https://scout.customer0.dev/SKILL.md
@@ -13,19 +13,19 @@
 
 ```bash
 # Sweep any URL in one browser boot -> ranked agent report + receipts in .scout/findings/*.json
-npx @acoyfellow/scout sweep https://your-preview.example.com --inject --agent
+npx github:acoyfellow/scout sweep https://your-preview.example.com --inject --agent
 
 # Surgical ~2s re-check on a single finding after editing code
-npx @acoyfellow/scout verify f_ea213231
+npx github:acoyfellow/scout verify f_ea213231
 
 # Deep pass: adds 60fps scroll jank, click-to-paint INP, true-idle DOM leak culprit & offline chaos
-npx @acoyfellow/scout sweep https://your-preview.example.com --inject --pack deep --agent
+npx github:acoyfellow/scout sweep https://your-preview.example.com --inject --pack deep --agent
 
-# Formal trace verification via local Spock binary
-npx @acoyfellow/scout sweep https://your-preview.example.com --layers spec:spock --spock checkout.spock --spock-map map.mjs --agent
+# Three-plane pass: browser layers + Spock formal trace + Semguard static rules
+npx github:acoyfellow/scout sweep https://your-preview.example.com --spock checkout.spock --spock-map map.mjs --semguard . --agent
 
 # Throttled speed benchmark + A/B diff
-npx @acoyfellow/scout bench https://pr-42.example.com --vs https://main.example.com --throttle cpu=4 --inject
+npx github:acoyfellow/scout bench https://pr-42.example.com --vs https://main.example.com --throttle cpu=4 --inject
 ```
 
 ## Connect via MCP (stdio JSON-RPC 2.0)
@@ -37,41 +37,42 @@ Add Scout as a local MCP server in Claude Code, Cursor, Windsurf, or Pi:
   "mcpServers": {
     "scout": {
       "command": "npx",
-      "args": ["-y", "@acoyfellow/scout", "mcp"]
+      "args": ["-y", "github:acoyfellow/scout", "mcp"]
     }
   }
 }
 ```
 
 Tools exposed by `scout mcp`:
-- `scout_sweep` — run layers (`fast`, `deep`, `perf`, `bugs`, or custom `layers[]`) and return ranked findings with `verify` IDs.
+- `scout_sweep` — run layers (`fast`, `deep`, `perf`, `bugs`, or custom `layers[]`, optional `spock`, `semguard`) and return ranked findings with `verify` IDs.
 - `scout_verify` — re-check one finding receipt (`.scout/findings/<id>.json`) -> `FIXED` or `STILL_FAILING`.
 - `scout_bench` — measure load, FCP, CLS, transfer bytes, and blocking time with optional `--vs` diff & `--throttle`.
 - `scout_hunt` — fuzz semantic state machine with fault injection and delta-debug shrink failures.
 
-## Built-in Layers (9) + Custom Repo Drop-ins
+## Built-in Layers (10) + Custom Repo Drop-ins
 
 Default `fast` pack:
 1. `cdp:coverage` — V8 byte-level unused JS/CSS per bundle (stable across content hashes).
 2. `net:hygiene` — missing compression, duplicate fetches, cache headers, cold-boot iframes.
-3. `ui:matrix` — desktop + mobile (`390x844`) horizontal overflow, keyboard Tab traps, console/page errors.
+3. `ui:matrix` — desktop + mobile (`390x844`) horizontal overflow, keyboard Tab traps, interactive menu layout shifts, console/page errors.
 4. `sec:hygiene` — deprecated CSP directives, missing security headers, unsafe targets, leaked secrets in DOM/storage.
 5. `spec:spock` — runs `spock check` + live JSONL `spock trace` (0ms no-op when `--spock` is omitted).
+6. `static:semguard` — runs `semguard check --no-server --format json` (0ms no-op when `--semguard` is omitted).
 
 Additional layers in `deep` / `perf` / `bugs`:
-6. `perf:frames` — 60fps `rAF` scroll frame pacing (`p50`, `p95`, `max`, dropped `<30fps` frames).
-7. `perf:inp` — real click/type-to-double-rAF paint latency.
-8. `mem:leaks` — pre-click true-idle DOM mutation storm with exact element+attribute culprit attribution + 3-cycle post-GC DOM/listener/heap leak detector.
-9. `chaos:stream` — offline/reconnect recovery chaos.
+7. `perf:frames` — 60fps `rAF` scroll frame pacing (`p50`, `p95`, `max`, dropped `<30fps` frames).
+8. `perf:inp` — real click/type-to-double-rAF paint latency.
+9. `mem:leaks` — pre-click true-idle DOM mutation storm with exact element+attribute culprit attribution + 3-cycle post-GC DOM/listener/heap leak detector.
+10. `chaos:stream` — offline/reconnect recovery chaos.
 
 Custom repo layers: drop any `.mjs` exporting a `ScoutLayer` into `.scout/layers/` and `scout sweep` auto-loads it.
 
 ## Auth & Existing Browser Connections
 
-- Authenticated Cloudflare Access / staging CI (secrets stay in env vars, never argv):
+- Authenticated previews / CI (secrets stay in env vars, never argv):
   `SCOUT_CF_ACCESS_TOKEN=...` · `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` · `--header-env "Authorization: MY_TOKEN"` · `--storage-state auth.json`
-- Attach to an already-logged-in browser tab:
-  `--cmux <surface:N>` (cmux browser pane) or `--cdp http://127.0.0.1:9222` (Chrome DevTools)
+- Attach to an already-logged-in browser over Chrome DevTools Protocol:
+  `--cdp http://127.0.0.1:9222`
 
 ## Exit Codes & Receipts
 

@@ -32,6 +32,7 @@ export const SCOUT_MCP_TOOLS: readonly McpToolSpec[] = [
         inject: { type: "boolean", description: "Inject Scout WebMCP harness zero-install (default: true)" },
         spock: { type: "string", description: "Optional path to a .spock formal specification file" },
         spockMap: { type: "string", description: "Optional path to a state/action mapper .mjs module for Spock" },
+        semguard: { type: "string", description: "Optional repo root directory to check with local semguard" },
         throttle: { type: "string", description: "Optional CDP throttle spec, e.g. cpu=4,net=fast3g" }
       },
       required: ["url"]
@@ -89,6 +90,7 @@ export const buildCliArgsForMcpTool = (name: string, args: Record<string, unknow
     }
     if (typeof args.spock === "string" && args.spock) out.push("--spock", args.spock)
     if (typeof args.spockMap === "string" && args.spockMap) out.push("--spock-map", args.spockMap)
+    if (typeof args.semguard === "string" && args.semguard) out.push("--semguard", args.semguard)
     if (typeof args.throttle === "string" && args.throttle) out.push("--throttle", args.throttle)
     return out
   }
