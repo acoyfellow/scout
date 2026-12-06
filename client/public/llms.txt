@@ -1,36 +1,81 @@
 # scout
 
-> Fuzz the state machine, not the pixels. Autonomous WebMCP bug hunter, chaos fault injector, counterexample shrinker, and main-vs-PR differential oracle for preview deploys.
+> Pluggable browser bug, leak, speed & formal-spec verification engine built for coding agents.
 
-- Live arena: https://scout.customer0.dev/
-- Documentation (Diataxis): https://scout.customer0.dev/docs
+- Live demo: https://scout.customer0.dev/
+- Agent skill (drop-in): https://scout.customer0.dev/SKILL.md
+- Documentation: https://scout.customer0.dev/docs
 - Clean baseline target: https://scout.customer0.dev/?mode=clean
 - Source: https://github.com/acoyfellow/scout
 - License: MIT
 
-## Preview-only WebMCP contract
-
-`mountScoutDiagnostics(...)` mounts only on preview hosts (`localhost`, `127.0.0.1`, `*.pages.dev`, `*.workers.dev`, `pr-*`, `preview.*`, or `?scout=1`) and recursively redacts secret-shaped keys (`token`, `secret`, `cookie`, `password`, `auth`, `apiKey`, `session`) to `[REDACTED]`.
-
-Seven tools exposed on `document.modelContext`, `navigator.modelContext`, and `window.__SCOUT__`:
-1. `diag_state` — redacted state snapshot + canonical FNV-1a `stateHash` (AFL-style coverage signal).
-2. `diag_actions` — typed action alphabet + example payloads + reset support.
-3. `diag_action` — invoke a semantic action or `__reset__` checkpoint.
-4. `diag_fault` — inject or clear deterministic `fetch` chaos rules (`status`, `delayMs`, `once`, `networkError`).
-5. `diag_invariants` — evaluate custom + built-in invariants (`zero_failed_fetches`, `no_horizontal_overflow`).
-6. `diag_health` — console errors, unhandled rejections, failed fetches, active faults, layout overflow.
-7. `diag_repro_ticket` — deterministic Markdown bug report.
-
-## Headless CLI
+## Quickstart (CLI — zero install)
 
 ```bash
-# Explore state graph, inject races & 500s, delta-debug shrink failures to 1-2 step repros
-npx @acoyfellow/scout hunt https://scout.customer0.dev/
+# Sweep any URL in one browser boot -> ranked agent report + receipts in .scout/findings/*.json
+npx @acoyfellow/scout sweep https://your-preview.example.com --inject --agent
 
-# Drive identical semantic actions into main and PR in lockstep with zero custom assertions
-npx @acoyfellow/scout diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"
+# Surgical ~2s re-check on a single finding after editing code
+npx @acoyfellow/scout verify f_ea213231
 
-# Model-check TLA+ spec + verify live preview trace via everystate (WASM, no Java)
-npx @acoyfellow/scout conform "https://scout.customer0.dev/?mode=clean"
-npx @acoyfellow/scout conform "https://scout.customer0.dev/"
+# Deep pass: adds 60fps scroll jank, click-to-paint INP, true-idle DOM leak culprit & offline chaos
+npx @acoyfellow/scout sweep https://your-preview.example.com --inject --pack deep --agent
+
+# Formal trace verification via local Spock binary
+npx @acoyfellow/scout sweep https://your-preview.example.com --layers spec:spock --spock checkout.spock --spock-map map.mjs --agent
+
+# Throttled speed benchmark + A/B diff
+npx @acoyfellow/scout bench https://pr-42.example.com --vs https://main.example.com --throttle cpu=4 --inject
 ```
+
+## Connect via MCP (stdio JSON-RPC 2.0)
+
+Add Scout as a local MCP server in Claude Code, Cursor, Windsurf, or Pi:
+
+```json
+{
+  "mcpServers": {
+    "scout": {
+      "command": "npx",
+      "args": ["-y", "@acoyfellow/scout", "mcp"]
+    }
+  }
+}
+```
+
+Tools exposed by `scout mcp`:
+- `scout_sweep` — run layers (`fast`, `deep`, `perf`, `bugs`, or custom `layers[]`) and return ranked findings with `verify` IDs.
+- `scout_verify` — re-check one finding receipt (`.scout/findings/<id>.json`) -> `FIXED` or `STILL_FAILING`.
+- `scout_bench` — measure load, FCP, CLS, transfer bytes, and blocking time with optional `--vs` diff & `--throttle`.
+- `scout_hunt` — fuzz semantic state machine with fault injection and delta-debug shrink failures.
+
+## Built-in Layers (9) + Custom Repo Drop-ins
+
+Default `fast` pack:
+1. `cdp:coverage` — V8 byte-level unused JS/CSS per bundle (stable across content hashes).
+2. `net:hygiene` — missing compression, duplicate fetches, cache headers, cold-boot iframes.
+3. `ui:matrix` — desktop + mobile (`390x844`) horizontal overflow, keyboard Tab traps, console/page errors.
+4. `sec:hygiene` — deprecated CSP directives, missing security headers, unsafe targets, leaked secrets in DOM/storage.
+5. `spec:spock` — runs `spock check` + live JSONL `spock trace` (0ms no-op when `--spock` is omitted).
+
+Additional layers in `deep` / `perf` / `bugs`:
+6. `perf:frames` — 60fps `rAF` scroll frame pacing (`p50`, `p95`, `max`, dropped `<30fps` frames).
+7. `perf:inp` — real click/type-to-double-rAF paint latency.
+8. `mem:leaks` — pre-click true-idle DOM mutation storm with exact element+attribute culprit attribution + 3-cycle post-GC DOM/listener/heap leak detector.
+9. `chaos:stream` — offline/reconnect recovery chaos.
+
+Custom repo layers: drop any `.mjs` exporting a `ScoutLayer` into `.scout/layers/` and `scout sweep` auto-loads it.
+
+## Auth & Existing Browser Connections
+
+- Authenticated Cloudflare Access / staging CI (secrets stay in env vars, never argv):
+  `SCOUT_CF_ACCESS_TOKEN=...` · `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` · `--header-env "Authorization: MY_TOKEN"` · `--storage-state auth.json`
+- Attach to an already-logged-in browser tab:
+  `--cmux <surface:N>` (cmux browser pane) or `--cdp http://127.0.0.1:9222` (Chrome DevTools)
+
+## Exit Codes & Receipts
+
+- `0`: PASS (`0` findings / `FIXED`).
+- `1`: Findings reported (`CRITICAL` / `HIGH` / `MEDIUM`) or `STILL_FAILING`.
+- `2`: Auth redirect (`AUTH_REDIRECT`) or transport failure (fails closed).
+- Receipts: written to `.scout/findings/<id>.json` for fast `scout verify <id>` loops.

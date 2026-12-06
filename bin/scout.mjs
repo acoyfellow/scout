@@ -3,7 +3,9 @@ import { execFileSync } from "node:child_process"
 import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { fileURLToPath } from "node:url"
 import { defaultHuntPlan, runCoverageHunt, runDifferentialOracle } from "../packages/scout/src/hunter.ts"
+import { startScoutMcpStdio } from "../packages/scout/src/mcp.ts"
 import { renderAutoScoutScript, renderPerfObserverScript } from "../packages/scout/src/worker.ts"
 import {
   CHECKOUT_CONFORMANCE_PLAN,
@@ -37,6 +39,7 @@ Usage:
   scout bench <url> [--vs <baseline-url>] [--runs 3] [--steps 5] [--throttle cpu=4,net=fast3g] [--inject] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--json]
   scout sweep <url> [--pack fast|deep|perf|bugs] [--layers id1,id2] [--spock File.spock] [--spock-model name] [--spock-map map.mjs] [--inject] [--throttle cpu=4,net=fast3g] [--agent] [--no-receipts] [--json]
   scout verify <finding-id-or-json> [--inject] [--json]
+  scout mcp
   scout onboard <url> [--report /api/scout/report] [--pack fast|deep|perf|bugs] [--no-receipts] [--json]
 
 Env auth (avoids secrets in argv / ps):
@@ -50,7 +53,10 @@ Examples:
   scout conform "https://scout.customer0.dev/?mode=clean"`)
 }
 
-if (!cmd || cmd === "-h" || cmd === "--help") {
+if (cmd === "mcp") {
+  await startScoutMcpStdio(fileURLToPath(import.meta.url))
+  process.exit(0)
+} else if (!cmd || cmd === "-h" || cmd === "--help") {
   usage()
   process.exit(0)
 }

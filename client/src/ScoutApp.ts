@@ -68,9 +68,32 @@ const computePrices = (
 
 const CLI_SNIPPET = `npx @acoyfellow/scout sweep https://scout.customer0.dev/ --inject --agent
 npx @acoyfellow/scout verify f_ea213231
-npx @acoyfellow/scout sweep https://scout.customer0.dev/ --layers spec:spock --spock checkout.spock
-npx @acoyfellow/scout bench https://scout.customer0.dev/ --throttle cpu=4 --vs "https://scout.customer0.dev/?mode=clean"
-npx @acoyfellow/scout hunt https://scout.customer0.dev/`
+npx @acoyfellow/scout sweep https://scout.customer0.dev/ --inject --pack deep --agent
+npx @acoyfellow/scout sweep https://scout.customer0.dev/ --layers spec:spock --spock checkout.spock`
+
+const MCP_SNIPPET = `{
+  "mcpServers": {
+    "scout": {
+      "command": "npx",
+      "args": ["-y", "@acoyfellow/scout", "mcp"]
+    }
+  }
+}`
+
+const SKILL_SNIPPET = `# Give any coding agent the Scout playbook
+curl -fsSL https://scout.customer0.dev/SKILL.md -o .agents/skills/scout/SKILL.md
+
+# Or point an agent straight at machine-readable docs
+https://scout.customer0.dev/llms.txt
+https://scout.customer0.dev/SKILL.md`
+
+const AUTH_SNIPPET = `# Authenticated preview (secrets stay in env, never argv)
+SCOUT_CF_ACCESS_TOKEN="$(cloudflared access token --app https://pr-42.example.com)" \\
+  npx @acoyfellow/scout sweep https://pr-42.example.com --inject --agent
+
+# Attach to an already-logged-in browser tab
+npx @acoyfellow/scout sweep https://pr-42.example.com --cmux surface:1000080039 --inject
+npx @acoyfellow/scout sweep https://pr-42.example.com --cdp http://127.0.0.1:9222 --inject`
 
 const DROP_IN_SNIPPET = `import { mountScoutDiagnostics } from "@acoyfellow/scout"
 
@@ -1464,6 +1487,81 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
     )
 }
 
+const renderConnectAgentCard = (h: H, model: ScoutModelType) => {
+  const tabs = [
+    { id: "cli" as const, label: "CLI", subtitle: "Zero-install via npx · --agent or --json", code: CLI_SNIPPET, lang: "bash" as const },
+    { id: "mcp" as const, label: "MCP", subtitle: "Stdio JSON-RPC 2.0 · scout_sweep, scout_verify, scout_bench, scout_hunt", code: MCP_SNIPPET, lang: "json" as const },
+    { id: "skill" as const, label: "Skill / llms.txt", subtitle: "Drop-in agent instructions at /SKILL.md and /llms.txt", code: SKILL_SNIPPET, lang: "bash" as const },
+    { id: "auth" as const, label: "Auth & Browser", subtitle: "Env-var Access tokens, --storage-state, --cmux, or --cdp", code: AUTH_SNIPPET, lang: "bash" as const }
+  ]
+  const current = tabs.find((t) => t.id === model.connectTab) ?? tabs[0]!
+
+  return h.section
+    .attr("id", "connect")
+    .class("mx-auto max-w-3xl overflow-hidden rounded-2xl border border-[#e5ddd0] bg-white")
+    .children(
+      h.div.class("flex flex-wrap items-center justify-between gap-3 border-b border-[#efe8dc] bg-[#fcfaf7] px-5 py-3.5").children(
+        h.div.class("min-w-0").children(
+          h.h3.class("text-sm font-semibold text-[#1a1614]").children("Connect an agent"),
+          h.p.class("mt-0.5 font-mono text-[11px] text-[#78716c]").children(current.subtitle)
+        ),
+        h.div.class("inline-flex flex-wrap rounded-lg border border-[#e5ddd0] bg-white p-0.5 font-mono text-[11px]").children(
+          ...tabs.map((t) =>
+            h.button
+              .key(t.id)
+              .attr("type", "button")
+              .attr("data-testid", `connect-${t.id}`)
+              .on("click", ScoutMessage.SelectedConnectTab({ tab: t.id }))
+              .class(
+                `cursor-pointer rounded-md px-2.5 py-1 transition ${
+                  model.connectTab === t.id
+                    ? "bg-[#1a1614] font-medium text-white"
+                    : "text-[#575049] hover:text-[#1a1614]"
+                }`
+              )
+              .children(t.label)
+          )
+        )
+      ),
+      h.div.class("bg-[#141312]").children(
+        h.div.class("flex items-center justify-between border-b border-[#24201e] px-4 py-2 font-mono text-[10.5px]").children(
+          h.span.class("text-[#8a7f74]").children(current.id === "mcp" ? "mcp.json" : current.id === "cli" ? "shell" : current.id === "skill" ? "agent skill" : "auth"),
+          h.button
+            .attr("type", "button")
+            .attr("data-testid", "copy-connect")
+            .on("click", ScoutMessage.ClickedCopy({ key: `connect-${current.id}`, text: current.code }))
+            .class(
+              "cursor-pointer rounded-md border border-[#2a2623] bg-[#1f1c1a] px-2.5 py-0.5 text-[#d6d3d1] transition hover:border-[#57534e] hover:text-white"
+            )
+            .children(model.copiedKey === `connect-${current.id}` ? "Copied" : "Copy")
+        ),
+        h.pre
+          .class("overflow-x-auto px-4 py-3.5 font-mono text-xs leading-6 text-[#faf7f2]")
+          .children(
+            ...(current.lang === "json" ? renderTokens(h, tokenizeJson(current.code)) : [current.code])
+          )
+      ),
+      h.div.class("grid gap-3 border-t border-[#efe8dc] bg-[#fcfaf7] px-5 py-3.5 font-mono text-[11px] sm:grid-cols-4").children(
+        h.div.children(
+          h.div.class("text-[10px] uppercase tracking-wider text-[#8a7f74]").children("Output"),
+          h.div.class("mt-0.5 text-[#1a1614]").children("--agent · --json")
+        ),
+        h.div.children(
+          h.div.class("text-[10px] uppercase tracking-wider text-[#8a7f74]").children("Exit codes"),
+          h.div.class("mt-0.5 text-[#1a1614]").children("0 ok · 1 bug · 2 auth")
+        ),
+        h.div.children(
+          h.div.class("text-[10px] uppercase tracking-wider text-[#8a7f74]").children("Receipts"),
+          h.div.class("mt-0.5 text-[#1a1614]").children(".scout/findings/*.json")
+        ),
+        h.div.children(
+          h.div.class("text-[10px] uppercase tracking-wider text-[#8a7f74]").children("Layers"),
+          h.div.class("mt-0.5 text-[#1a1614]").children("9 built-in + custom")
+        )
+      )
+    )
+}
+
 const renderWorkflow = (h: H) => {
   const steps = [
     {
@@ -2064,6 +2162,12 @@ const ScoutAppBase = ScoutDef.make({
       return next
     },
 
+    SelectedConnectTab: ($, { tab }) => {
+      const next = $.evolve({ connectTab: tab })
+      syncLatestModel(next.model)
+      return next
+    },
+
     ClickedCopy: ($, { key, text }) => {
       const next = $.evolve({ copiedKey: key })
       syncLatestModel(next.model)
@@ -2094,7 +2198,7 @@ const ScoutAppBase = ScoutDef.make({
                 .class("rounded-md"),
               h.h1.class("text-lg font-semibold tracking-[-0.03em] text-[#1a1614]").children("scout")
             ),
-          h.nav.attr("aria-label", "Primary").class("flex items-center gap-5 font-mono text-xs").children(
+          h.nav.attr("aria-label", "Primary").class("flex flex-wrap items-center gap-4 font-mono text-xs").children(
             model.pageView === "docs"
               ? h.button
                   .attr("type", "button")
@@ -2116,6 +2220,14 @@ const ScoutAppBase = ScoutDef.make({
               )
               .children("Docs"),
             h.a
+              .attr("href", "/SKILL.md")
+              .class("text-[#575049] transition hover:text-[#1a1614]")
+              .children("SKILL.md"),
+            h.a
+              .attr("href", "/llms.txt")
+              .class("text-[#575049] transition hover:text-[#1a1614]")
+              .children("llms.txt"),
+            h.a
               .attr("href", "https://github.com/acoyfellow/scout")
               .attr("target", "_blank")
               .attr("rel", "noreferrer")
@@ -2128,6 +2240,7 @@ const ScoutAppBase = ScoutDef.make({
           : h.div.class("space-y-8 pb-12").children(
               renderHero(h),
               renderUnifiedDemoWidget(h, model),
+              renderConnectAgentCard(h, model),
               h.div.class("mx-auto max-w-3xl").children(
                 renderWorkflow(h),
                 renderFooterDrawer(h, model)

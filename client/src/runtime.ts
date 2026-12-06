@@ -265,6 +265,7 @@ export const ScoutModel = Schema.Struct({
   showSpecTrace: Schema.Boolean,
   showFindingTicket: Schema.Boolean,
   codeDrawer: Schema.Literals(["none", "cli", "sdk"]),
+  connectTab: Schema.Literals(["cli", "mcp", "skill", "auth"]),
   copiedKey: Schema.NullOr(Schema.String),
   mountedHosts: Schema.Array(Schema.String)
 })
@@ -366,6 +367,7 @@ export const initialModel = (): ScoutModelType => {
     showSpecTrace: false,
     showFindingTicket: false,
     codeDrawer: "none",
+    connectTab: "cli",
     copiedKey: null,
     mountedHosts: []
   }
@@ -492,6 +494,7 @@ export const ScoutMessage = UiSchema.TaggedEnum({
   SpecFailed: { error: Schema.String },
   ToggledDisclosure: { panel: Schema.Literals(["specSource", "specTrace", "findingTicket", "wire", "bugs"]) },
   SelectedCodeDrawer: { drawer: Schema.Literals(["none", "cli", "sdk"]) },
+  SelectedConnectTab: { tab: Schema.Literals(["cli", "mcp", "skill", "auth"]) },
   ClickedCopy: { key: Schema.String, text: Schema.String },
   ClearedCopy: {}
 })
