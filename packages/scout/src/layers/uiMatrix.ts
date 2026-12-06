@@ -172,14 +172,30 @@ export const uiMatrixLayer: ScoutLayer = {
     }>
 
     for (const group of tabGroups) {
-      const baseTop = group.buttons[0]!.top
-      const baseLeft = group.buttons[0]!.left
       for (const btn of group.buttons.slice(1)) {
+        const before = (await ctx.page
+          .evaluate(
+            ({ firstSel, activeSel }: { firstSel: string; activeSel: string }) => {
+              const first = document.querySelector(firstSel)
+              const active = document.querySelector(activeSel)
+              if (!first || !active) return null
+              const fr = first.getBoundingClientRect()
+              const ar = active.getBoundingClientRect()
+              return {
+                firstTop: Math.round(fr.top + window.scrollY),
+                firstLeft: Math.round(fr.left + window.scrollX),
+                activeTop: Math.round(ar.top + window.scrollY)
+              }
+            },
+            { firstSel: group.buttons[0]!.selector, activeSel: btn.selector }
+          )
+          .catch(() => null)) as { firstTop: number; firstLeft: number; activeTop: number } | null
+        if (!before) continue
         await ctx.page.locator(btn.selector).first().click({ timeout: 1200 }).catch(() => {})
         await ctx.page.waitForTimeout(80)
         const after = (await ctx.page
           .evaluate(
-            ({ firstSel, activeSel }) => {
+            ({ firstSel, activeSel }: { firstSel: string; activeSel: string }) => {
               const first = document.querySelector(firstSel)
               const active = document.querySelector(activeSel)
               if (!first || !active) return null
@@ -195,8 +211,8 @@ export const uiMatrixLayer: ScoutLayer = {
           )
           .catch(() => null)) as { firstTop: number; firstLeft: number; activeTop: number } | null
         if (!after) continue
-        const jumpY = Math.max(Math.abs(after.firstTop - baseTop), Math.abs(after.activeTop - baseTop))
-        const jumpX = Math.abs(after.firstLeft - baseLeft)
+        const jumpY = Math.max(Math.abs(after.firstTop - before.firstTop), Math.abs(after.activeTop - before.activeTop))
+        const jumpX = Math.abs(after.firstLeft - before.firstLeft)
         if (jumpY >= 8 || jumpX >= 24) {
           findings.push({
             id: makeFindingId("ui:matrix", `menu-layout-shift:${group.groupId}:${btn.label}`),
@@ -207,7 +223,7 @@ export const uiMatrixLayer: ScoutLayer = {
             impactScore: Math.round(severityWeight(jumpY >= 24 || jumpX >= 60 ? "high" : "medium") + Math.min(35, jumpY)),
             title: `Menu layout shift on "${btn.label}": tab bar jumped ${jumpY}px vertically, ${jumpX}px horizontally`,
             attribution: `${btn.selector} in [${group.groupId}]`,
-            detail: `Clicking "${btn.label}" shifted the switcher bar from (${baseLeft}, ${baseTop}) to (${after.firstLeft}, ${after.firstTop}) — dynamic sibling text likely wrapped the flex header onto a second line.`,
+            detail: `Clicking "${btn.label}" shifted the switcher bar from (${before.firstLeft}, ${before.firstTop}) to (${after.firstLeft}, ${after.firstTop}) — dynamic sibling text likely wrapped the flex header onto a second line.`,
             metric: { name: "menu_shift_px", value: Math.max(jumpY, jumpX), unit: "px", threshold: 8 },
             repro: [`Open ${ctx.url}`, `Click "${btn.label}" (${btn.selector})`],
             fixHint: "Give the switcher its own non-wrapping header row or reserve fixed width/height so sibling subtitle length cannot wrap the menu.",
