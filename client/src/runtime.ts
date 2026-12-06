@@ -12,6 +12,7 @@ import {
   type GraphEdge,
   type GraphNode,
   type HuntReport,
+  type HuntStep,
   type ShrunkFinding
 } from "../../packages/scout/src/hunter"
 import {
@@ -24,7 +25,14 @@ import {
 
 export type FilterTag = "all" | "pro" | "security"
 export type BillingCycle = "monthly" | "annual"
-export type WorkbenchTab = "hunter" | "diff" | "spec"
+export type WorkbenchTab = "hunter" | "diff" | "spec" | "bench"
+export type BugKey =
+  | "silentPayload"
+  | "staleRace"
+  | "swallowed500"
+  | "doubleSubmit"
+  | "serialWaterfall"
+  | "mainThreadStall"
 
 export type CatalogItem = {
   readonly id: string
@@ -107,14 +115,58 @@ const SpecGuidedRowSchema = Schema.Struct({
   nearestSummary: Schema.String
 })
 
+const WireLogSchema = Schema.Struct({
+  id: Schema.Number,
+  tool: Schema.String,
+  inputSummary: Schema.String,
+  outputSummary: Schema.String,
+  durationMs: Schema.Number,
+  redacted: Schema.Boolean
+})
+
+const BenchBarSchema = Schema.Struct({
+  label: Schema.String,
+  startMs: Schema.Number,
+  durationMs: Schema.Number,
+  kind: Schema.Literals(["serial", "parallel", "blocking"])
+})
+
+const BenchBottleneckSchema = Schema.Struct({
+  id: Schema.String,
+  bugKey: Schema.Literals(["serialWaterfall", "mainThreadStall"]),
+  severity: Schema.String,
+  title: Schema.String,
+  attribution: Schema.String,
+  impactMs: Schema.Number
+})
+
 export const ScoutModel = Schema.Struct({
   pageView: Schema.Literals(["arena", "docs"]),
   docsQuadrant: Schema.Literals(["tutorial", "howto", "reference", "explanation"]),
-  activeTab: Schema.Literals(["hunter", "diff", "spec"]),
+  activeTab: Schema.Literals(["hunter", "diff", "spec", "bench"]),
   bugSilentPayload: Schema.Boolean,
   bugStaleRace: Schema.Boolean,
   bugSwallowed500: Schema.Boolean,
   bugDoubleSubmit: Schema.Boolean,
+  bugSerialWaterfall: Schema.Boolean,
+  bugMainThreadStall: Schema.Boolean,
+  activeControl: Schema.NullOr(Schema.String),
+  liveBanner: Schema.NullOr(Schema.String),
+  isReplaying: Schema.Boolean,
+  fixedFingerprints: Schema.Array(Schema.String),
+  wireLogs: Schema.Array(WireLogSchema),
+  wireCallCount: Schema.Number,
+  showWireDrawer: Schema.Boolean,
+  isRunningBench: Schema.Boolean,
+  benchDurationMs: Schema.NullOr(Schema.Number),
+  benchWaterfallMs: Schema.Number,
+  benchBaseWaterfallMs: Schema.Number,
+  benchBlockingMs: Schema.Number,
+  benchBaseBlockingMs: Schema.Number,
+  benchActionMs: Schema.Number,
+  benchBaseActionMs: Schema.Number,
+  benchBars: Schema.Array(BenchBarSchema),
+  benchBottlenecks: Schema.Array(BenchBottleneckSchema),
   billingCycle: Schema.Literals(["monthly", "annual"]),
   promoInput: Schema.String,
   appliedCoupon: Schema.NullOr(Schema.String),
@@ -187,6 +239,25 @@ export const initialModel = (): ScoutModelType => {
     bugStaleRace: !clean,
     bugSwallowed500: !clean,
     bugDoubleSubmit: !clean,
+    bugSerialWaterfall: !clean,
+    bugMainThreadStall: !clean,
+    activeControl: null,
+    liveBanner: null,
+    isReplaying: false,
+    fixedFingerprints: [],
+    wireLogs: [],
+    wireCallCount: 0,
+    showWireDrawer: false,
+    isRunningBench: false,
+    benchDurationMs: null,
+    benchWaterfallMs: 0,
+    benchBaseWaterfallMs: 0,
+    benchBlockingMs: 0,
+    benchBaseBlockingMs: 0,
+    benchActionMs: 0,
+    benchBaseActionMs: 0,
+    benchBars: [],
+    benchBottlenecks: [],
     billingCycle: "monthly",
     promoInput: "SAVE50",
     appliedCoupon: null,
@@ -246,8 +317,40 @@ export const ScoutMessage = UiSchema.TaggedEnum({
   InitializedHosts: { hosts: Schema.Array(Schema.String) },
   SwitchedPageView: { view: Schema.Literals(["arena", "docs"]) },
   SelectedDocsQuadrant: { quadrant: Schema.Literals(["tutorial", "howto", "reference", "explanation"]) },
-  SwitchedTab: { tab: Schema.Literals(["hunter", "diff", "spec"]) },
-  ToggledBug: { bug: Schema.Literals(["silentPayload", "staleRace", "swallowed500", "doubleSubmit"]) },
+  SwitchedTab: { tab: Schema.Literals(["hunter", "diff", "spec", "bench"]) },
+  ToggledBug: {
+    bug: Schema.Literals([
+      "silentPayload",
+      "staleRace",
+      "swallowed500",
+      "doubleSubmit",
+      "serialWaterfall",
+      "mainThreadStall"
+    ])
+  },
+  SetAllBugs: { enabled: Schema.Boolean },
+  LiveActivity: { control: Schema.NullOr(Schema.String), banner: Schema.NullOr(Schema.String) },
+  WireLogAdded: { entry: WireLogSchema },
+  ClickedReplayFinding: { fingerprint: Schema.String },
+  ReplayFinished: { banner: Schema.NullOr(Schema.String) },
+  ClickedFixFinding: {
+    bug: Schema.Literals(["silentPayload", "staleRace", "swallowed500", "doubleSubmit"]),
+    fingerprint: Schema.String
+  },
+  FixVerified: { fingerprint: Schema.String, passed: Schema.Boolean, detail: Schema.String },
+  ClickedRunBench: {},
+  ClickedFixSpeedBug: { bug: Schema.Literals(["serialWaterfall", "mainThreadStall"]) },
+  BenchFinished: {
+    durationMs: Schema.Number,
+    waterfallMs: Schema.Number,
+    baseWaterfallMs: Schema.Number,
+    blockingMs: Schema.Number,
+    baseBlockingMs: Schema.Number,
+    actionMs: Schema.Number,
+    baseActionMs: Schema.Number,
+    bars: Schema.Array(BenchBarSchema),
+    bottlenecks: Schema.Array(BenchBottleneckSchema)
+  },
   SetBilling: { cycle: Schema.Literals(["monthly", "annual"]) },
   UpdatedPromoInput: { value: Schema.String },
   AppliedCoupon: { code: Schema.String },
@@ -307,7 +410,7 @@ export const ScoutMessage = UiSchema.TaggedEnum({
     guidedRows: Schema.Array(SpecGuidedRowSchema)
   },
   SpecFailed: { error: Schema.String },
-  ToggledDisclosure: { panel: Schema.Literals(["specSource", "specTrace", "findingTicket"]) },
+  ToggledDisclosure: { panel: Schema.Literals(["specSource", "specTrace", "findingTicket", "wire"]) },
   SelectedCodeDrawer: { drawer: Schema.Literals(["none", "cli", "sdk"]) },
   ClickedCopy: { key: Schema.String, text: Schema.String },
   ClearedCopy: {}
@@ -320,7 +423,12 @@ let latestCatalogReqId = 0
 let resetEpoch = 0
 let inFlightSubmit = false
 let scoutHandle: ScoutHandle | null = null
+const findingStepsByFp = new Map<string, readonly HuntStep[]>()
 const bridgeListeners = new Set<(msg: ScoutMessageType) => void>()
+
+export const getLatestModel = (): ScoutModelType => latestModel
+export const getFindingSteps = (fingerprint: string): readonly HuntStep[] =>
+  findingStepsByFp.get(fingerprint) ?? []
 
 export const syncLatestModel = (model: ScoutModelType): void => {
   latestModel = model
@@ -484,6 +592,35 @@ export const ensureScoutMounted = (): ScoutHandle => {
     previewRef: "pr-42.acme-checkout.pages.dev",
     gitSha: "42a9c1f",
     enabled: true,
+    onToolCall: (log) => {
+      const inputJson = JSON.stringify(log.input)
+      const outputJson = JSON.stringify(log.output)
+      const redacted = outputJson.includes("[REDACTED]") || outputJson.includes("REDACTED")
+      const outSummary =
+        log.tool === "diag_invariants"
+          ? `${String((log.output as { failingCount?: number }).failingCount ?? 0)} failing`
+          : log.tool === "diag_state"
+            ? `hash ${String((log.output as { stateHash?: string }).stateHash ?? "").slice(0, 8)}${redacted ? " · secrets redacted" : ""}`
+            : log.tool === "diag_action"
+              ? `action ${String((log.input as { name?: string }).name ?? "")} -> ok`
+              : log.tool === "diag_fault"
+                ? (log.input as { clear?: boolean }).clear
+                  ? "cleared faults"
+                  : `fault ${String((log.input as { match?: string }).match ?? "")}`
+                : outputJson.slice(0, 64)
+      dispatchBridgeMessage(
+        ScoutMessage.WireLogAdded({
+          entry: {
+            id: log.id,
+            tool: log.tool,
+            inputSummary: inputJson === "{}" ? "{}" : inputJson.slice(0, 72),
+            outputSummary: outSummary,
+            durationMs: log.durationMs,
+            redacted
+          }
+        })
+      )
+    },
     getState: () => ({
       route: "/checkout",
       sessionId: "demo-preview-session",
@@ -697,6 +834,30 @@ export class RunHunterCmd extends Command.Service<RunHunterCmd>()("scout/RunHunt
           readonly stepsExecuted: number
           readonly faultsInjected: number
         }) => {
+          const lastEdge = p.edges[p.edges.length - 1]
+          const control = lastEdge
+            ? lastEdge.isFault
+              ? "fault"
+              : lastEdge.label.startsWith("apply_coupon")
+                ? "coupon"
+                : lastEdge.label.startsWith("set_billing")
+                  ? "billing"
+                  : lastEdge.label.startsWith("submit_checkout")
+                    ? "submit"
+                    : lastEdge.label.includes("security")
+                      ? "filter:security"
+                      : lastEdge.label.includes("pro")
+                        ? "filter:pro"
+                        : lastEdge.label.includes("all")
+                          ? "filter:all"
+                          : null
+            : null
+          dispatchBridgeMessage(
+            ScoutMessage.LiveActivity({
+              control,
+              banner: lastEdge ? `Exploring: ${lastEdge.label}` : "Exploring preview states..."
+            })
+          )
           dispatchBridgeMessage(
             ScoutMessage.HuntProgress({
               nodes: [...p.nodes],
@@ -707,6 +868,12 @@ export class RunHunterCmd extends Command.Service<RunHunterCmd>()("scout/RunHunt
           )
         }
       })
+
+      findingStepsByFp.clear()
+      for (const f of report.findings) {
+        findingStepsByFp.set(f.fingerprint, f.minimalSteps)
+      }
+      dispatchBridgeMessage(ScoutMessage.LiveActivity({ control: null, banner: null }))
 
       return ScoutMessage.HuntFinished({
         durationMs: report.durationMs,

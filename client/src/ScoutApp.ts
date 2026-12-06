@@ -5,6 +5,12 @@ import { tokenizeJson, tokenizeMarkdown, tokenizeTla, tokenizeTs, type CodeToken
 import { DOCS_QUADRANTS, type DocsCodeBlock } from "./docs"
 import { CHECKOUT_TLA_SOURCE } from "../../packages/scout/src/everystate"
 import {
+  FINDING_FIX_RECIPES,
+  FixAndVerifyCmd,
+  ReplayFindingCmd,
+  RunBenchCmd
+} from "./demoCommands"
+import {
   BridgeSubscription,
   CopyTextCmd,
   FetchCatalogCmd,
@@ -166,19 +172,60 @@ const renderStateGraph = (h: H, model: ScoutModelType) => {
 const renderPreviewPane = (h: H, model: ScoutModelType) => {
   const payloadDrifted = model.uiTotalCents !== model.payloadChargeCents
   const filterDrifted = model.selectedTag !== model.renderedTag
+  const activeBugs = [
+    model.bugSilentPayload,
+    model.bugStaleRace,
+    model.bugSwallowed500,
+    model.bugDoubleSubmit,
+    model.bugSerialWaterfall,
+    model.bugMainThreadStall
+  ].filter(Boolean).length
+  const ringFor = (id: string) =>
+    model.activeControl === id ? " ring-2 ring-[#ea580c] ring-offset-2 ring-offset-white" : ""
 
   return h.section.class("min-w-0 rounded-2xl border border-[#e5ddd0] bg-white").children(
     h.div.class("flex items-center justify-between gap-3 border-b border-[#efe8dc] px-5 py-3.5").children(
-      h.div.class("flex items-center gap-2 font-mono text-xs text-[#1a1614]").children(
-        h.span.class("inline-block h-2 w-2 rounded-full bg-[#ea580c]").children(),
-        h.span.class("font-medium").children("pr-42.acme-checkout.pages.dev")
+      h.div.class("flex min-w-0 items-center gap-2 font-mono text-xs text-[#1a1614]").children(
+        h.span
+          .class(
+            `inline-block h-2 w-2 shrink-0 rounded-full ${
+              activeBugs === 0 ? "bg-[#16a34a]" : model.activeControl ? "animate-pulse bg-[#ea580c]" : "bg-[#ea580c]"
+            }`
+          )
+          .children(),
+        h.span.class("truncate font-medium").children("pr-42.acme-checkout.pages.dev")
       ),
-      h.button
-        .attr("type", "button")
-        .on("click", ScoutMessage.ResetPreview())
-        .class("cursor-pointer font-mono text-[11px] text-[#8a7f74] transition hover:text-[#1a1614]")
-        .children("Reset")
+      h.div.class("flex shrink-0 items-center gap-3 font-mono text-[11px]").children(
+        h.button
+          .attr("type", "button")
+          .attr("data-testid", "toggle-all-bugs")
+          .on("click", ScoutMessage.SetAllBugs({ enabled: activeBugs === 0 }))
+          .class("cursor-pointer text-[#575049] transition hover:text-[#1a1614]")
+          .children(activeBugs === 0 ? "Plant all" : "Fix all"),
+        h.button
+          .attr("type", "button")
+          .on("click", ScoutMessage.ResetPreview())
+          .class("cursor-pointer text-[#8a7f74] transition hover:text-[#1a1614]")
+          .children("Reset")
+      )
     ),
+    model.liveBanner
+      ? h.div
+          .attr("data-testid", "live-activity-banner")
+          .class(
+            `flex items-center gap-2 border-b px-5 py-2 font-mono text-[11px] ${
+              model.activeControl === "fault"
+                ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
+                : model.liveBanner.startsWith("Verified fixed") || model.liveBanner.includes("0 invariant")
+                  ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]"
+                  : "border-[#fed7aa] bg-[#fff7ed] text-[#9a3412]"
+            }`
+          )
+          .children(
+            h.span.class("inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-current").children(),
+            h.span.class("truncate").children(model.liveBanner)
+          )
+      : h.span.class("hidden").children(),
     h.div.class("space-y-6 p-5").children(
       h.div.class("grid grid-cols-2 gap-1.5").children(
         (
@@ -186,7 +233,9 @@ const renderPreviewPane = (h: H, model: ScoutModelType) => {
             ["silentPayload", "Silent payload", model.bugSilentPayload],
             ["staleRace", "Stale race", model.bugStaleRace],
             ["swallowed500", "Swallowed 500", model.bugSwallowed500],
-            ["doubleSubmit", "Double submit", model.bugDoubleSubmit]
+            ["doubleSubmit", "Double submit", model.bugDoubleSubmit],
+            ["serialWaterfall", "Serial waterfall", model.bugSerialWaterfall],
+            ["mainThreadStall", "Main-thread stall", model.bugMainThreadStall]
           ] as const
         ).map(([key, label, active]) =>
           h.button
@@ -194,7 +243,7 @@ const renderPreviewPane = (h: H, model: ScoutModelType) => {
             .attr("type", "button")
             .on("click", ScoutMessage.ToggledBug({ bug: key }))
             .class(
-              `cursor-pointer rounded-lg border px-2.5 py-1.5 text-left font-mono text-[11px] transition ${
+              `cursor-pointer truncate rounded-lg border px-2.5 py-1.5 text-left font-mono text-[11px] transition ${
                 active
                   ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
                   : "border-[#e5ddd0] bg-[#faf7f2] text-[#78716c] hover:text-[#1a1614]"
@@ -207,22 +256,26 @@ const renderPreviewPane = (h: H, model: ScoutModelType) => {
         h.div.class("flex items-start justify-between gap-4").children(
           h.div.class("space-y-2").children(
             h.div.class("text-base font-semibold tracking-tight text-[#1a1614]").children("Pro Workspace"),
-            h.div.class("inline-flex rounded-lg border border-[#e5ddd0] bg-[#faf7f2] p-0.5 font-mono text-[11px]").children(
-              (["monthly", "annual"] as const).map((cycle) =>
-                h.button
-                  .key(cycle)
-                  .attr("type", "button")
-                  .on("click", ScoutMessage.SetBilling({ cycle }))
-                  .class(
-                    `cursor-pointer rounded-md px-2.5 py-1 transition ${
-                      model.billingCycle === cycle
-                        ? "bg-[#1a1614] text-white"
-                        : "text-[#78716c] hover:text-[#1a1614]"
-                    }`
-                  )
-                  .children(cycle)
+            h.div
+              .class(
+                `inline-flex rounded-lg border border-[#e5ddd0] bg-[#faf7f2] p-0.5 font-mono text-[11px] transition${ringFor("billing")}`
               )
-            )
+              .children(
+                (["monthly", "annual"] as const).map((cycle) =>
+                  h.button
+                    .key(cycle)
+                    .attr("type", "button")
+                    .on("click", ScoutMessage.SetBilling({ cycle }))
+                    .class(
+                      `cursor-pointer rounded-md px-2.5 py-1 transition ${
+                        model.billingCycle === cycle
+                          ? "bg-[#1a1614] text-white"
+                          : "text-[#78716c] hover:text-[#1a1614]"
+                      }`
+                    )
+                    .children(cycle)
+                )
+              )
           ),
           h.div.class("text-right").children(
             h.div
@@ -243,20 +296,20 @@ const renderPreviewPane = (h: H, model: ScoutModelType) => {
               ScoutMessage.UpdatedPromoInput({ value })
             )
             .class(
-              "min-w-0 flex-1 rounded-lg border border-[#e5ddd0] bg-[#faf7f2]/60 px-3 py-2 font-mono text-xs text-[#1a1614] outline-none focus:border-[#ea580c] focus:bg-white"
+              `min-w-0 flex-1 rounded-lg border border-[#e5ddd0] bg-[#faf7f2]/60 px-3 py-2 font-mono text-xs text-[#1a1614] outline-none focus:border-[#ea580c] focus:bg-white${ringFor("coupon")}`
             ),
           h.button
             .attr("type", "button")
             .on("click", ScoutMessage.AppliedCoupon({ code: model.promoInput }))
             .class(
-              "cursor-pointer rounded-lg bg-[#1a1614] px-3.5 py-2 font-mono text-xs font-medium text-white transition hover:bg-[#332c28]"
+              `cursor-pointer rounded-lg bg-[#1a1614] px-3.5 py-2 font-mono text-xs font-medium text-white transition hover:bg-[#332c28]${ringFor("coupon")}`
             )
             .children("Apply"),
           h.button
             .attr("type", "button")
             .on("click", ScoutMessage.SubmittedOrder())
             .class(
-              "cursor-pointer rounded-lg border border-[#e5ddd0] bg-white px-3.5 py-2 font-mono text-xs font-medium text-[#1a1614] transition hover:border-[#ea580c]"
+              `cursor-pointer rounded-lg border border-[#e5ddd0] bg-white px-3.5 py-2 font-mono text-xs font-medium text-[#1a1614] transition hover:border-[#ea580c]${ringFor("submit")}`
             )
             .children(
               model.submittedOrderCount > 0 ? `Order (${model.submittedOrderCount})` : "Place order"
@@ -284,7 +337,7 @@ const renderPreviewPane = (h: H, model: ScoutModelType) => {
                     model.selectedTag === tag
                       ? "bg-[#1a1614] text-white"
                       : "text-[#78716c] hover:bg-[#faf7f2] hover:text-[#1a1614]"
-                  }`
+                  }${ringFor(`filter:${tag}`)}`
                 )
                 .children(tag)
             )
@@ -320,6 +373,8 @@ const renderPreviewPane = (h: H, model: ScoutModelType) => {
 const renderHunterPane = (h: H, model: ScoutModelType) => {
   const selected =
     model.findings.find((f) => f.fingerprint === model.selectedFindingFp) ?? model.findings[0] ?? null
+  const selectedRecipe = selected ? FINDING_FIX_RECIPES[selected.invariantId] ?? null : null
+  const selectedFixed = selected ? model.fixedFingerprints.includes(selected.fingerprint) : false
 
   return h.section.class("min-w-0 rounded-2xl border border-[#e5ddd0] bg-white").children(
     h.div.class("flex items-center justify-between gap-3 border-b border-[#efe8dc] px-5 py-3.5").children(
@@ -349,53 +404,274 @@ const renderHunterPane = (h: H, model: ScoutModelType) => {
               .children("PASS — 0 invariant failures across all explored states and faults.")
           : h.span.class("hidden").children()
         : h.div.class("space-y-2").children(
-            ...model.findings.map((f) =>
-              h.button
+            ...model.findings.map((f) => {
+              const isFixed = model.fixedFingerprints.includes(f.fingerprint)
+              return h.button
                 .key(f.fingerprint)
                 .attr("type", "button")
                 .on("click", ScoutMessage.SelectedFinding({ fingerprint: f.fingerprint }))
                 .class(
                   `block w-full cursor-pointer rounded-xl border px-3.5 py-2.5 text-left transition ${
-                    selected?.fingerprint === f.fingerprint
-                      ? "border-[#ea580c] bg-[#fff7ed]"
-                      : "border-[#efe8dc] bg-[#faf7f2]/50 hover:border-[#ded5c7]"
+                    isFixed
+                      ? "border-[#bbf7d0] bg-[#f0fdf4]/70"
+                      : selected?.fingerprint === f.fingerprint
+                        ? "border-[#ea580c] bg-[#fff7ed]"
+                        : "border-[#efe8dc] bg-[#faf7f2]/50 hover:border-[#ded5c7]"
                   }`
                 )
                 .children(
                   h.div.class("flex items-center justify-between gap-2 font-mono text-xs").children(
                     h.span.class("min-w-0 truncate font-medium text-[#1a1614]").children(f.invariantId),
-                    h.span.class("shrink-0 whitespace-nowrap text-[11px] font-semibold text-[#c2410c]").children(
-                      `${f.rawStepCount} → ${f.shrunkStepCount} step`
-                    )
+                    isFixed
+                      ? h.span.class("shrink-0 whitespace-nowrap text-[11px] font-semibold text-[#166534]").children(
+                          "✓ FIXED"
+                        )
+                      : h.span.class("shrink-0 whitespace-nowrap text-[11px] font-semibold text-[#c2410c]").children(
+                          `${f.rawStepCount} → ${f.shrunkStepCount} step`
+                        )
                   ),
                   h.div.class("mt-1 truncate font-mono text-[11px] text-[#78716c]").children(
                     f.minimalStepLabels.join(" -> ")
                   )
                 )
-            )
+            })
           ),
       selected
-        ? h.div.class("border-t border-[#efe8dc] pt-4").children(
-            h.div.class("flex items-center justify-between gap-2").children(
-              h.button
-                .attr("type", "button")
-                .on("click", ScoutMessage.ToggledDisclosure({ panel: "findingTicket" }))
-                .class("cursor-pointer font-mono text-[11px] text-[#575049] hover:text-[#1a1614]")
-                .children(model.showFindingTicket ? "Hide repro ticket ▴" : "Repro ticket markdown ▾"),
-              h.button
-                .attr("type", "button")
-                .on("click", ScoutMessage.ClickedCopy({ key: "finding", text: selected.markdown }))
-                .class("cursor-pointer font-mono text-[11px] text-[#8a7f74] hover:text-[#1a1614]")
-                .children(model.copiedKey === "finding" ? "Copied" : "Copy")
+        ? h.div.class("space-y-3 border-t border-[#efe8dc] pt-4").children(
+            h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+              h.div.class("flex items-center gap-2").children(
+                h.button
+                  .attr("type", "button")
+                  .attr("data-testid", "replay-finding")
+                  .on("click", ScoutMessage.ClickedReplayFinding({ fingerprint: selected.fingerprint }))
+                  .class(
+                    "cursor-pointer rounded-lg border border-[#e5ddd0] bg-[#faf7f2] px-2.5 py-1.5 font-mono text-[11px] font-medium text-[#1a1614] transition hover:border-[#ea580c]"
+                  )
+                  .children(model.isReplaying ? "Replaying..." : "▶ Replay repro"),
+                selectedRecipe && !selectedFixed
+                  ? h.button
+                      .attr("type", "button")
+                      .attr("data-testid", "fix-finding")
+                      .on(
+                        "click",
+                        ScoutMessage.ClickedFixFinding({
+                          bug: selectedRecipe.bugKey,
+                          fingerprint: selected.fingerprint
+                        })
+                      )
+                      .class(
+                        "cursor-pointer rounded-lg bg-[#1a1614] px-2.5 py-1.5 font-mono text-[11px] font-medium text-white transition hover:bg-[#332c28]"
+                      )
+                      .children("Fix & re-verify")
+                  : selectedFixed
+                    ? h.span.class("rounded-lg bg-[#f0fdf4] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#166534]").children(
+                        "✓ Verified fixed"
+                      )
+                    : h.span.class("hidden").children()
+              ),
+              h.div.class("flex items-center gap-3").children(
+                h.button
+                  .attr("type", "button")
+                  .on("click", ScoutMessage.ToggledDisclosure({ panel: "findingTicket" }))
+                  .class("cursor-pointer font-mono text-[11px] text-[#575049] hover:text-[#1a1614]")
+                  .children(model.showFindingTicket ? "Hide ticket ▴" : "Ticket ▾"),
+                h.button
+                  .attr("type", "button")
+                  .on("click", ScoutMessage.ClickedCopy({ key: "finding", text: selected.markdown }))
+                  .class("cursor-pointer font-mono text-[11px] text-[#8a7f74] hover:text-[#1a1614]")
+                  .children(model.copiedKey === "finding" ? "Copied" : "Copy")
+              )
             ),
+            selectedRecipe
+              ? h.div.class("overflow-hidden rounded-lg border border-[#efe8dc] bg-[#faf7f2] font-mono text-[11px]").children(
+                  h.div.class("border-b border-[#efe8dc] px-3 py-1.5 text-[10px] text-[#78716c]").children(
+                    `patch · ${selectedRecipe.file}`
+                  ),
+                  h.div.class("space-y-0.5 px-3 py-2 leading-5").children(
+                    h.div.class("truncate text-[#b91c1c]").children(`- ${selectedRecipe.removed}`),
+                    h.div.class("truncate text-[#166534]").children(`+ ${selectedRecipe.added}`)
+                  )
+                )
+              : h.span.class("hidden").children(),
             model.showFindingTicket
               ? h.div
-                  .class("mt-3 max-h-[190px] overflow-auto rounded-lg border border-[#efe8dc] bg-[#faf7f2] p-3.5 font-mono text-[11px] leading-5")
+                  .class("max-h-[190px] overflow-auto rounded-lg border border-[#efe8dc] bg-[#faf7f2] p-3.5 font-mono text-[11px] leading-5")
                   .children(...renderMarkdown(h, selected.markdown))
               : h.span.class("hidden").children()
           )
         : h.span.class("hidden").children()
     )
+  )
+}
+
+const renderBenchPane = (h: H, model: ScoutModelType) => {
+  const maxMs = Math.max(
+    1,
+    ...model.benchBars.map((b) => b.startMs + b.durationMs),
+    model.benchWaterfallMs
+  )
+  const wfDelta = model.benchWaterfallMs - model.benchBaseWaterfallMs
+  const blkDelta = model.benchBlockingMs - model.benchBaseBlockingMs
+  const actDelta = model.benchActionMs - model.benchBaseActionMs
+
+  return h.section.class("min-w-0 rounded-2xl border border-[#e5ddd0] bg-white").children(
+    h.div.class("flex items-center justify-between gap-3 border-b border-[#efe8dc] px-5 py-3.5").children(
+      h.div.class("min-w-0").children(
+        h.div.class("text-sm font-semibold text-[#1a1614]").children("Speed Bench"),
+        h.div.class("mt-0.5 font-mono text-[11px] text-[#8a7f74]").children(
+          model.benchDurationMs !== null
+            ? `Live waterfall · LoAF · paint latency (${model.benchDurationMs}ms)`
+            : "Measure waterfalls, LoAF blocking frames & main vs pr-42 delta"
+        )
+      ),
+      h.button
+        .attr("type", "button")
+        .attr("data-testid", "run-bench")
+        .on("click", ScoutMessage.ClickedRunBench())
+        .class(
+          "shrink-0 cursor-pointer rounded-lg bg-[#c2410c] px-3.5 py-2 font-mono text-xs font-medium text-white transition hover:bg-[#9a3412]"
+        )
+        .children(model.isRunningBench ? "Benching..." : "▶ Bench & Attribute")
+    ),
+    h.div.class("space-y-4 p-5").children(
+      model.benchDurationMs === null
+        ? h.div
+            .class("flex h-[132px] items-center justify-center rounded-lg border border-dashed border-[#e5ddd0] bg-[#faf7f2]/70 px-6 text-center text-xs text-[#8a7f74]")
+            .children("Measure live serial fetch waterfalls and real main-thread LoAF stalls, then fix and re-bench.")
+        : h.div.class("space-y-4").children(
+            h.div.class("grid grid-cols-3 gap-2 font-mono").children(
+              (
+                [
+                  ["Boot waterfall", `${model.benchWaterfallMs}ms`, wfDelta, wfDelta > 40],
+                  ["Blocking LoAF", `${model.benchBlockingMs}ms`, blkDelta, model.benchBlockingMs >= 50],
+                  ["Filter paint", `${model.benchActionMs}ms`, actDelta, model.benchActionMs >= 80]
+                ] as const
+              ).map(([label, val, delta, bad]) =>
+                h.div
+                  .key(label)
+                  .class(
+                    `rounded-xl border px-3 py-2.5 ${
+                      bad ? "border-[#fecaca] bg-[#fef2f2]/70" : "border-[#bbf7d0] bg-[#f0fdf4]/70"
+                    }`
+                  )
+                  .children(
+                    h.div.class("text-[10px] text-[#78716c]").children(label),
+                    h.div.class("mt-0.5 text-base font-semibold text-[#1a1614]").children(val),
+                    h.div
+                      .class(`text-[10px] font-medium ${bad ? "text-[#b91c1c]" : "text-[#166534]"}`)
+                      .children(delta >= 0 ? `+${delta}ms vs main` : `${delta}ms vs main`)
+                  )
+              )
+            ),
+            h.div.class("space-y-2 rounded-xl border border-[#efe8dc] bg-[#faf7f2]/60 p-3.5").children(
+              h.div.class("flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#8a7f74]").children(
+                h.span.children("Live timeline"),
+                h.span.children(`${maxMs}ms span`)
+              ),
+              ...model.benchBars.map((bar, idx) => {
+                const leftPct = Math.min(92, Math.round((bar.startMs / maxMs) * 100))
+                const widthPct = Math.max(6, Math.min(100 - leftPct, Math.round((bar.durationMs / maxMs) * 100)))
+                const barCls =
+                  bar.kind === "blocking"
+                    ? "bg-[#b91c1c]"
+                    : bar.kind === "serial"
+                      ? "bg-[#ea580c]"
+                      : "bg-[#16a34a]"
+                return h.div.key(`${idx}-${bar.label}`).class("space-y-1").children(
+                  h.div.class("flex items-center justify-between font-mono text-[10.5px]").children(
+                    h.span.class("truncate text-[#2f2a26]").children(bar.label),
+                    h.span.class("shrink-0 text-[#78716c]").children(`${bar.durationMs}ms`)
+                  ),
+                  h.div.class("relative h-2 overflow-hidden rounded-full bg-[#efe8dc]").children(
+                    h.div
+                      .attr("style", `left:${leftPct}%;width:${widthPct}%`)
+                      .class(`absolute top-0 bottom-0 rounded-full ${barCls}`)
+                      .children()
+                  )
+                )
+              })
+            ),
+            model.benchBottlenecks.length === 0
+              ? h.div
+                  .class("rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-3 font-mono text-xs text-[#166534]")
+                  .children("PASS — 0 speed regressions vs clean main baseline.")
+              : h.div.class("space-y-2").children(
+                  ...model.benchBottlenecks.map((b) =>
+                    h.div
+                      .key(b.id)
+                      .class("rounded-xl border border-[#fecaca] bg-[#fef2f2]/50 p-3 font-mono text-[11px]")
+                      .children(
+                        h.div.class("flex items-start justify-between gap-2").children(
+                          h.div.class("min-w-0").children(
+                            h.div.class("font-semibold text-[#b91c1c]").children(b.title),
+                            h.div.class("mt-0.5 text-[10.5px] text-[#575049]").children(b.attribution)
+                          ),
+                          h.button
+                            .attr("type", "button")
+                            .attr("data-testid", `fix-speed-${b.bugKey}`)
+                            .on("click", ScoutMessage.ClickedFixSpeedBug({ bug: b.bugKey }))
+                            .class(
+                              "shrink-0 cursor-pointer rounded-lg bg-[#1a1614] px-2.5 py-1.5 text-[10.5px] font-medium text-white transition hover:bg-[#332c28]"
+                            )
+                            .children("Fix & re-bench")
+                        )
+                      )
+                  )
+                )
+          )
+    )
+  )
+}
+
+const renderWireDrawer = (h: H, model: ScoutModelType) => {
+  const redactedCount = model.wireLogs.filter((w) => w.redacted).length
+  return h.section.class("rounded-2xl border border-[#e5ddd0] bg-white").children(
+    h.button
+      .attr("type", "button")
+      .attr("data-testid", "toggle-wire")
+      .on("click", ScoutMessage.ToggledDisclosure({ panel: "wire" }))
+      .class("flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-3 text-left font-mono text-xs")
+      .children(
+        h.div.class("flex flex-wrap items-center gap-2.5").children(
+          h.span.class("font-semibold text-[#1a1614]").children("WebMCP wire"),
+          h.span.class("rounded-md bg-[#faf7f2] px-2 py-0.5 text-[11px] text-[#575049]").children(
+            `${model.wireCallCount} tool call${model.wireCallCount === 1 ? "" : "s"}`
+          ),
+          redactedCount > 0
+            ? h.span.class("rounded-md bg-[#f0fdf4] px-2 py-0.5 text-[11px] text-[#166534]").children(
+                `${redactedCount} redacted`
+              )
+            : h.span.class("hidden").children()
+        ),
+        h.span.class("text-[11px] text-[#8a7f74]").children(model.showWireDrawer ? "Hide ▴" : "Inspect calls ▾")
+      ),
+    model.showWireDrawer
+      ? h.div.class("max-h-[210px] overflow-auto border-t border-[#efe8dc] px-5 py-3 font-mono text-[11px]").children(
+          model.wireLogs.length === 0
+            ? h.div.class("py-2 text-[#8a7f74]").children("Run Fuzzer, Diff, or TLA+ to watch live window.__SCOUT__.callTool() traffic.")
+            : h.div.class("divide-y divide-[#f2ece2]").children(
+                ...[...model.wireLogs].reverse().map((w) =>
+                  h.div.key(String(w.id)).class("flex flex-wrap items-center justify-between gap-2 py-1.5").children(
+                    h.div.class("flex min-w-0 items-center gap-2").children(
+                      h.span.class("text-[#8a7f74]").children(`#${w.id}`),
+                      h.span.class("font-semibold text-[#c2410c]").children(w.tool),
+                      h.span.class("truncate text-[#575049]").children(w.inputSummary),
+                      h.span.class("text-[#8a7f74]").children("→"),
+                      h.span.class("truncate text-[#1a1614]").children(w.outputSummary)
+                    ),
+                    h.div.class("flex shrink-0 items-center gap-2").children(
+                      w.redacted
+                        ? h.span.class("rounded bg-[#f0fdf4] px-1.5 py-0.5 text-[10px] text-[#166534]").children(
+                            "[REDACTED]"
+                          )
+                        : h.span.class("hidden").children(),
+                      h.span.class("text-[#8a7f74]").children(`${w.durationMs}ms`)
+                    )
+                  )
+                )
+              )
+        )
+      : h.span.class("hidden").children()
   )
 }
 
@@ -860,7 +1136,7 @@ const renderDemoBar = (h: H, model: ScoutModelType) =>
         "Try it in the browser"
       ),
       h.p.class("text-sm text-[#78716c]").children(
-        "The same engine you run in CI, pointed at a sample checkout with four planted bugs."
+        "The same engine you run in CI, pointed at a sample checkout with six planted logic and speed bugs."
       )
     ),
     h.div.class("inline-flex rounded-xl border border-[#e5ddd0] bg-white p-1 font-mono text-xs").children(
@@ -899,7 +1175,19 @@ const renderDemoBar = (h: H, model: ScoutModelType) =>
               : "text-[#575049] hover:text-[#1a1614]"
           }`
         )
-        .children("TLA+")
+        .children("TLA+"),
+      h.button
+        .attr("type", "button")
+        .attr("data-testid", "tab-bench")
+        .on("click", ScoutMessage.SwitchedTab({ tab: "bench" }))
+        .class(
+          `cursor-pointer rounded-lg px-3.5 py-1.5 transition ${
+            model.activeTab === "bench"
+              ? "bg-[#1a1614] font-medium text-white"
+              : "text-[#575049] hover:text-[#1a1614]"
+          }`
+        )
+        .children("Speed")
     )
   )
 
@@ -950,13 +1238,146 @@ const ScoutAppBase = ScoutDef.make({
       const bugStaleRace = bug === "staleRace" ? !$.model.bugStaleRace : $.model.bugStaleRace
       const bugSwallowed500 = bug === "swallowed500" ? !$.model.bugSwallowed500 : $.model.bugSwallowed500
       const bugDoubleSubmit = bug === "doubleSubmit" ? !$.model.bugDoubleSubmit : $.model.bugDoubleSubmit
+      const bugSerialWaterfall = bug === "serialWaterfall" ? !$.model.bugSerialWaterfall : $.model.bugSerialWaterfall
+      const bugMainThreadStall = bug === "mainThreadStall" ? !$.model.bugMainThreadStall : $.model.bugMainThreadStall
       const prices = computePrices($.model.billingCycle, $.model.appliedCoupon, bugSilentPayload)
       const next = $.evolve({
         bugSilentPayload,
         bugStaleRace,
         bugSwallowed500,
         bugDoubleSubmit,
+        bugSerialWaterfall,
+        bugMainThreadStall,
         ...prices
+      })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    SetAllBugs: ($, { enabled }) => {
+      const prices = computePrices($.model.billingCycle, $.model.appliedCoupon, enabled)
+      const next = $.evolve({
+        bugSilentPayload: enabled,
+        bugStaleRace: enabled,
+        bugSwallowed500: enabled,
+        bugDoubleSubmit: enabled,
+        bugSerialWaterfall: enabled,
+        bugMainThreadStall: enabled,
+        fixedFingerprints: [],
+        liveBanner: enabled ? "All 6 bugs planted" : "All 6 bugs fixed — re-run to verify PASS",
+        ...prices
+      })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    LiveActivity: ($, { control, banner }) => {
+      const next = $.evolve({ activeControl: control, liveBanner: banner })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    WireLogAdded: ($, { entry }) => {
+      const wireLogs = [...$.model.wireLogs, entry].slice(-30)
+      const next = $.evolve({ wireLogs, wireCallCount: $.model.wireCallCount + 1 })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    ClickedReplayFinding: ($, { fingerprint }) => {
+      const next = $.evolve({ isReplaying: true, selectedFindingFp: fingerprint })
+      syncLatestModel(next.model)
+      return next.run(ReplayFindingCmd.make({ fingerprint }))
+    },
+
+    ReplayFinished: ($, { banner }) => {
+      const next = $.evolve({ isReplaying: false, activeControl: null, liveBanner: banner })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    ClickedFixFinding: ($, { bug, fingerprint }) => {
+      const bugSilentPayload = bug === "silentPayload" ? false : $.model.bugSilentPayload
+      const bugStaleRace = bug === "staleRace" ? false : $.model.bugStaleRace
+      const bugSwallowed500 = bug === "swallowed500" ? false : $.model.bugSwallowed500
+      const bugDoubleSubmit = bug === "doubleSubmit" ? false : $.model.bugDoubleSubmit
+      const prices = computePrices($.model.billingCycle, $.model.appliedCoupon, bugSilentPayload)
+      const target = $.model.findings.find((f) => f.fingerprint === fingerprint)
+      const next = $.evolve({
+        bugSilentPayload,
+        bugStaleRace,
+        bugSwallowed500,
+        bugDoubleSubmit,
+        isReplaying: true,
+        ...prices
+      })
+      syncLatestModel(next.model)
+      return next.run(
+        FixAndVerifyCmd.make({
+          fingerprint,
+          invariantId: target?.invariantId ?? ""
+        })
+      )
+    },
+
+    FixVerified: ($, { fingerprint, passed, detail }) => {
+      const fixedFingerprints = passed
+        ? Array.from(new Set([...$.model.fixedFingerprints, fingerprint]))
+        : $.model.fixedFingerprints
+      const next = $.evolve({
+        isReplaying: false,
+        activeControl: null,
+        fixedFingerprints,
+        liveBanner: detail
+      })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    ClickedRunBench: ($) => {
+      const next = $.evolve({ activeTab: "bench", isRunningBench: true })
+      syncLatestModel(next.model)
+      return next.run(RunBenchCmd.make({}))
+    },
+
+    ClickedFixSpeedBug: ($, { bug }) => {
+      const bugSerialWaterfall = bug === "serialWaterfall" ? false : $.model.bugSerialWaterfall
+      const bugMainThreadStall = bug === "mainThreadStall" ? false : $.model.bugMainThreadStall
+      const next = $.evolve({
+        bugSerialWaterfall,
+        bugMainThreadStall,
+        activeTab: "bench",
+        isRunningBench: true
+      })
+      syncLatestModel(next.model)
+      return next.run(RunBenchCmd.make({}))
+    },
+
+    BenchFinished: (
+      $,
+      {
+        durationMs,
+        waterfallMs,
+        baseWaterfallMs,
+        blockingMs,
+        baseBlockingMs,
+        actionMs,
+        baseActionMs,
+        bars,
+        bottlenecks
+      }
+    ) => {
+      const next = $.evolve({
+        isRunningBench: false,
+        benchDurationMs: durationMs,
+        benchWaterfallMs: waterfallMs,
+        benchBaseWaterfallMs: baseWaterfallMs,
+        benchBlockingMs: blockingMs,
+        benchBaseBlockingMs: baseBlockingMs,
+        benchActionMs: actionMs,
+        benchBaseActionMs: baseActionMs,
+        benchBars: bars,
+        benchBottlenecks: bottlenecks
       })
       syncLatestModel(next.model)
       return next
@@ -1044,6 +1465,7 @@ const ScoutAppBase = ScoutDef.make({
         graphNodes: [],
         graphEdges: [],
         findings: [],
+        fixedFingerprints: [],
         selectedFindingFp: null
       })
       syncLatestModel(next.model)
@@ -1188,7 +1610,9 @@ const ScoutAppBase = ScoutDef.make({
           ? $.evolve({ showSpecSource: !$.model.showSpecSource })
           : panel === "specTrace"
             ? $.evolve({ showSpecTrace: !$.model.showSpecTrace })
-            : $.evolve({ showFindingTicket: !$.model.showFindingTicket })
+            : panel === "wire"
+              ? $.evolve({ showWireDrawer: !$.model.showWireDrawer })
+              : $.evolve({ showFindingTicket: !$.model.showFindingTicket })
       syncLatestModel(next.model)
       return next
     },
@@ -1270,8 +1694,11 @@ const ScoutAppBase = ScoutDef.make({
                   ? renderHunterPane(h, model)
                   : model.activeTab === "diff"
                     ? renderDiffPane(h, model)
-                    : renderSpecPane(h, model)
+                    : model.activeTab === "bench"
+                      ? renderBenchPane(h, model)
+                      : renderSpecPane(h, model)
               ),
+              renderWireDrawer(h, model),
               h.div.class("pt-8").children(renderFooterDrawer(h, model))
             )
       )
@@ -1284,6 +1711,9 @@ const CommandHandlers = Layer.mergeAll(
   RunHunterCmd.layer,
   RunDiffCmd.layer,
   RunSpecCmd.layer,
+  ReplayFindingCmd.layer,
+  FixAndVerifyCmd.layer,
+  RunBenchCmd.layer,
   CopyTextCmd.layer
 )
 
