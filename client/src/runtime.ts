@@ -25,7 +25,7 @@ import {
 
 export type FilterTag = "all" | "pro" | "security"
 export type BillingCycle = "monthly" | "annual"
-export type WorkbenchTab = "hunter" | "diff" | "spec" | "bench"
+export type WorkbenchTab = "sweep" | "hunter" | "diff" | "spec" | "bench"
 export type BugKey =
   | "silentPayload"
   | "staleRace"
@@ -33,6 +33,7 @@ export type BugKey =
   | "doubleSubmit"
   | "serialWaterfall"
   | "mainThreadStall"
+  | "idleDomStorm"
 
 export type CatalogItem = {
   readonly id: string
@@ -140,16 +141,54 @@ const BenchBottleneckSchema = Schema.Struct({
   impactMs: Schema.Number
 })
 
+const SweepLayerTimingSchema = Schema.Struct({
+  id: Schema.String,
+  durationMs: Schema.Number,
+  findingsCount: Schema.Number
+})
+
+const SweepFindingSchema = Schema.Struct({
+  id: Schema.String,
+  layer: Schema.String,
+  kind: Schema.Literals(["bug", "perf"]),
+  severity: Schema.String,
+  impactScore: Schema.Number,
+  title: Schema.String,
+  attribution: Schema.String,
+  detail: Schema.String,
+  fixBug: Schema.NullOr(
+    Schema.Literals([
+      "silentPayload",
+      "staleRace",
+      "swallowed500",
+      "doubleSubmit",
+      "serialWaterfall",
+      "mainThreadStall",
+      "idleDomStorm"
+    ])
+  )
+})
+
+export const DEFAULT_SWEEP_LAYERS: readonly string[] = [
+  "mem:idle",
+  "spec:everystate",
+  "core:invariants",
+  "perf:waterfall",
+  "perf:inp",
+  "ui:matrix"
+]
+
 export const ScoutModel = Schema.Struct({
   pageView: Schema.Literals(["arena", "docs"]),
   docsQuadrant: Schema.Literals(["tutorial", "howto", "reference", "explanation"]),
-  activeTab: Schema.Literals(["hunter", "diff", "spec", "bench"]),
+  activeTab: Schema.Literals(["sweep", "hunter", "diff", "spec", "bench"]),
   bugSilentPayload: Schema.Boolean,
   bugStaleRace: Schema.Boolean,
   bugSwallowed500: Schema.Boolean,
   bugDoubleSubmit: Schema.Boolean,
   bugSerialWaterfall: Schema.Boolean,
   bugMainThreadStall: Schema.Boolean,
+  bugIdleDomStorm: Schema.Boolean,
   activeControl: Schema.NullOr(Schema.String),
   liveBanner: Schema.NullOr(Schema.String),
   isReplaying: Schema.Boolean,
@@ -157,6 +196,15 @@ export const ScoutModel = Schema.Struct({
   wireLogs: Schema.Array(WireLogSchema),
   wireCallCount: Schema.Number,
   showWireDrawer: Schema.Boolean,
+  showBugDrawer: Schema.Boolean,
+  isRunningSweep: Schema.Boolean,
+  sweepDurationMs: Schema.NullOr(Schema.Number),
+  sweepEnabledLayers: Schema.Array(Schema.String),
+  sweepTimings: Schema.Array(SweepLayerTimingSchema),
+  sweepFindings: Schema.Array(SweepFindingSchema),
+  sweepStatesExplored: Schema.Number,
+  sweepStepsExecuted: Schema.Number,
+  sweepWasmStates: Schema.Number,
   isRunningBench: Schema.Boolean,
   benchDurationMs: Schema.NullOr(Schema.Number),
   benchWaterfallMs: Schema.Number,
@@ -234,13 +282,14 @@ export const initialModel = (): ScoutModelType => {
   return {
     pageView: isDocsPath() ? "docs" : "arena",
     docsQuadrant: "tutorial",
-    activeTab: "hunter",
+    activeTab: "sweep",
     bugSilentPayload: !clean,
     bugStaleRace: !clean,
     bugSwallowed500: !clean,
     bugDoubleSubmit: !clean,
     bugSerialWaterfall: !clean,
     bugMainThreadStall: !clean,
+    bugIdleDomStorm: !clean,
     activeControl: null,
     liveBanner: null,
     isReplaying: false,
@@ -248,6 +297,15 @@ export const initialModel = (): ScoutModelType => {
     wireLogs: [],
     wireCallCount: 0,
     showWireDrawer: false,
+    showBugDrawer: false,
+    isRunningSweep: false,
+    sweepDurationMs: null,
+    sweepEnabledLayers: [...DEFAULT_SWEEP_LAYERS],
+    sweepTimings: [],
+    sweepFindings: [],
+    sweepStatesExplored: 0,
+    sweepStepsExecuted: 0,
+    sweepWasmStates: 0,
     isRunningBench: false,
     benchDurationMs: null,
     benchWaterfallMs: 0,
@@ -317,7 +375,7 @@ export const ScoutMessage = UiSchema.TaggedEnum({
   InitializedHosts: { hosts: Schema.Array(Schema.String) },
   SwitchedPageView: { view: Schema.Literals(["arena", "docs"]) },
   SelectedDocsQuadrant: { quadrant: Schema.Literals(["tutorial", "howto", "reference", "explanation"]) },
-  SwitchedTab: { tab: Schema.Literals(["hunter", "diff", "spec", "bench"]) },
+  SwitchedTab: { tab: Schema.Literals(["sweep", "hunter", "diff", "spec", "bench"]) },
   ToggledBug: {
     bug: Schema.Literals([
       "silentPayload",
@@ -325,8 +383,30 @@ export const ScoutMessage = UiSchema.TaggedEnum({
       "swallowed500",
       "doubleSubmit",
       "serialWaterfall",
-      "mainThreadStall"
+      "mainThreadStall",
+      "idleDomStorm"
     ])
+  },
+  ToggledSweepLayer: { layerId: Schema.String },
+  ClickedRunSweep: {},
+  ClickedFixSweepFinding: {
+    bug: Schema.Literals([
+      "silentPayload",
+      "staleRace",
+      "swallowed500",
+      "doubleSubmit",
+      "serialWaterfall",
+      "mainThreadStall",
+      "idleDomStorm"
+    ])
+  },
+  SweepFinished: {
+    durationMs: Schema.Number,
+    timings: Schema.Array(SweepLayerTimingSchema),
+    findings: Schema.Array(SweepFindingSchema),
+    statesExplored: Schema.Number,
+    stepsExecuted: Schema.Number,
+    wasmStates: Schema.Number
   },
   SetAllBugs: { enabled: Schema.Boolean },
   LiveActivity: { control: Schema.NullOr(Schema.String), banner: Schema.NullOr(Schema.String) },
@@ -410,7 +490,7 @@ export const ScoutMessage = UiSchema.TaggedEnum({
     guidedRows: Schema.Array(SpecGuidedRowSchema)
   },
   SpecFailed: { error: Schema.String },
-  ToggledDisclosure: { panel: Schema.Literals(["specSource", "specTrace", "findingTicket", "wire"]) },
+  ToggledDisclosure: { panel: Schema.Literals(["specSource", "specTrace", "findingTicket", "wire", "bugs"]) },
   SelectedCodeDrawer: { drawer: Schema.Literals(["none", "cli", "sdk"]) },
   ClickedCopy: { key: Schema.String, text: Schema.String },
   ClearedCopy: {}

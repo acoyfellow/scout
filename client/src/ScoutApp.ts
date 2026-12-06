@@ -10,9 +10,11 @@ import {
   ReplayFindingCmd,
   RunBenchCmd
 } from "./demoCommands"
+import { RunSweepCmd, syncIdleStormLoop } from "./sweepDemo"
 import {
   BridgeSubscription,
   CopyTextCmd,
+  DEFAULT_SWEEP_LAYERS,
   FetchCatalogCmd,
   INITIAL_CATALOG,
   InitScout,
@@ -64,10 +66,11 @@ const computePrices = (
   }
 }
 
-const CLI_SNIPPET = `npx @acoyfellow/scout hunt https://scout.customer0.dev/
-npx @acoyfellow/scout diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"
-npx @acoyfellow/scout conform "https://scout.customer0.dev/?mode=clean"
-npx @acoyfellow/scout conform "https://scout.customer0.dev/"`
+const CLI_SNIPPET = `npx @acoyfellow/scout sweep https://scout.customer0.dev/ --inject --agent
+npx @acoyfellow/scout verify f_ea213231
+npx @acoyfellow/scout sweep https://scout.customer0.dev/ --layers spec:spock --spock checkout.spock
+npx @acoyfellow/scout bench https://scout.customer0.dev/ --throttle cpu=4 --vs "https://scout.customer0.dev/?mode=clean"
+npx @acoyfellow/scout hunt https://scout.customer0.dev/`
 
 const DROP_IN_SNIPPET = `import { mountScoutDiagnostics } from "@acoyfellow/scout"
 
@@ -178,15 +181,17 @@ const renderPreviewPane = (h: H, model: ScoutModelType) => {
     model.bugSwallowed500,
     model.bugDoubleSubmit,
     model.bugSerialWaterfall,
-    model.bugMainThreadStall
+    model.bugMainThreadStall,
+    model.bugIdleDomStorm
   ].filter(Boolean).length
   const ringFor = (id: string) =>
     model.activeControl === id ? " ring-2 ring-[#ea580c] ring-offset-2 ring-offset-white" : ""
 
-  return h.section.class("min-w-0 rounded-2xl border border-[#e5ddd0] bg-white").children(
+  return h.section.attr("id", "preview-pane").class("min-w-0 rounded-2xl border border-[#e5ddd0] bg-white").children(
     h.div.class("flex items-center justify-between gap-3 border-b border-[#efe8dc] px-5 py-3.5").children(
       h.div.class("flex min-w-0 items-center gap-2 font-mono text-xs text-[#1a1614]").children(
         h.span
+          .attr("id", "preview-pulse")
           .class(
             `inline-block h-2 w-2 shrink-0 rounded-full ${
               activeBugs === 0 ? "bg-[#16a34a]" : model.activeControl ? "animate-pulse bg-[#ea580c]" : "bg-[#ea580c]"
@@ -235,7 +240,8 @@ const renderPreviewPane = (h: H, model: ScoutModelType) => {
             ["swallowed500", "Swallowed 500", model.bugSwallowed500],
             ["doubleSubmit", "Double submit", model.bugDoubleSubmit],
             ["serialWaterfall", "Serial waterfall", model.bugSerialWaterfall],
-            ["mainThreadStall", "Main-thread stall", model.bugMainThreadStall]
+            ["mainThreadStall", "Main-thread stall", model.bugMainThreadStall],
+            ["idleDomStorm", "Idle DOM storm", model.bugIdleDomStorm]
           ] as const
         ).map(([key, label, active]) =>
           h.button
@@ -366,6 +372,117 @@ const renderPreviewPane = (h: H, model: ScoutModelType) => {
                 )
               )
       )
+    )
+  )
+}
+
+const renderSweepPane = (h: H, model: ScoutModelType) => {
+  const timingById = new Map(model.sweepTimings.map((t) => [t.id, t]))
+  const bugCount = model.sweepFindings.filter((f) => f.kind === "bug").length
+  const perfCount = model.sweepFindings.filter((f) => f.kind === "perf").length
+
+  return h.section.class("min-w-0 rounded-2xl border border-[#e5ddd0] bg-white").children(
+    h.div.class("flex items-center justify-between gap-3 border-b border-[#efe8dc] px-5 py-3.5").children(
+      h.div.class("min-w-0").children(
+        h.div.class("text-sm font-semibold text-[#1a1614]").children("Layer Sweep"),
+        h.div.class("mt-0.5 font-mono text-[11px] text-[#8a7f74]").children(
+          model.sweepDurationMs !== null
+            ? `${model.sweepTimings.length} layers · ${bugCount} bugs · ${perfCount} perf · ${model.sweepDurationMs}ms`
+            : "Pluggable runtime, speed, leak & Spock layers -> ranked findings"
+        )
+      ),
+      h.button
+        .attr("type", "button")
+        .attr("data-testid", "run-sweep")
+        .on("click", ScoutMessage.ClickedRunSweep())
+        .class(
+          "shrink-0 cursor-pointer rounded-lg bg-[#c2410c] px-3.5 py-2 font-mono text-xs font-medium text-white transition hover:bg-[#9a3412]"
+        )
+        .children(model.isRunningSweep ? "Sweeping..." : "▶ Sweep Layers")
+    ),
+    h.div.class("space-y-4 p-5").children(
+      h.div.class("flex flex-wrap gap-1.5").children(
+        ...DEFAULT_SWEEP_LAYERS.map((layerId) => {
+          const active = model.sweepEnabledLayers.includes(layerId)
+          const t = timingById.get(layerId)
+          const badge = t ? ` · ${t.findingsCount}/${t.durationMs}ms` : ""
+          return h.button
+            .key(layerId)
+            .attr("type", "button")
+            .attr("data-testid", `layer-toggle-${layerId}`)
+            .on("click", ScoutMessage.ToggledSweepLayer({ layerId }))
+            .class(
+              `cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
+                !active
+                  ? "border-[#e5ddd0] bg-[#faf7f2] text-[#a8a29e]"
+                  : t && t.findingsCount > 0
+                    ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
+                    : t
+                      ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]"
+                      : "border-[#1a1614] bg-[#1a1614] text-white"
+              }`
+            )
+            .children(`${active ? "●" : "○"} ${layerId}${badge}`)
+        })
+      ),
+      model.sweepDurationMs === null
+        ? h.div
+            .class("flex h-[156px] items-center justify-center rounded-lg border border-dashed border-[#e5ddd0] bg-[#faf7f2]/70 px-6 text-center text-xs leading-5 text-[#8a7f74]")
+            .children(
+              "Run all enabled layers in one pass: live MutationObserver idle culprit, Spock trace diff, concurrency invariants, serial waterfall, and click-to-paint INP."
+            )
+        : model.sweepFindings.length === 0
+          ? h.div
+              .attr("data-testid", "sweep-pass")
+              .class("rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-3.5 font-mono text-xs text-[#166534]")
+              .children(`PASS — 0 findings across ${model.sweepTimings.length} active layers (${model.sweepDurationMs}ms).`)
+          : h.div.class("space-y-2.5").children(
+              ...model.sweepFindings.map((f) => {
+                const isCrit = f.severity === "critical"
+                return h.div
+                  .key(f.id)
+                  .class(
+                    `rounded-xl border p-3.5 font-mono text-[11px] ${
+                      isCrit ? "border-[#fca5a5] bg-[#fef2f2]/70" : "border-[#efe8dc] bg-[#faf7f2]/60"
+                    }`
+                  )
+                  .children(
+                    h.div.class("flex items-start justify-between gap-2").children(
+                      h.div.class("min-w-0 space-y-1").children(
+                        h.div.class("flex flex-wrap items-center gap-1.5").children(
+                          h.span
+                            .class(
+                              `rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                                isCrit
+                                  ? "bg-[#b91c1c] text-white"
+                                  : f.kind === "bug"
+                                    ? "bg-[#fee2e2] text-[#b91c1c]"
+                                    : "bg-[#ffedd5] text-[#9a3412]"
+                              }`
+                            )
+                            .children(`${f.severity}/${f.kind}`),
+                          h.span.class("font-semibold text-[#c2410c]").children(f.layer),
+                          h.span.class("text-[10px] text-[#8a7f74]").children(`score=${f.impactScore}`)
+                        ),
+                        h.div.class("font-semibold text-[#1a1614]").children(f.title),
+                        h.div.class("text-[10.5px] text-[#575049]").children(`where: ${f.attribution}`),
+                        h.div.class("text-[10.5px] text-[#78716c]").children(`why: ${f.detail}`),
+                        h.div.class("text-[10px] text-[#8a7f74]").children(`check: scout verify ${f.id}`)
+                      ),
+                      f.fixBug
+                        ? h.button
+                            .attr("type", "button")
+                            .attr("data-testid", `fix-sweep-${f.fixBug}`)
+                            .on("click", ScoutMessage.ClickedFixSweepFinding({ bug: f.fixBug }))
+                            .class(
+                              "shrink-0 cursor-pointer rounded-lg bg-[#1a1614] px-2.5 py-1.5 text-[10.5px] font-medium text-white transition hover:bg-[#332c28]"
+                            )
+                            .children("Fix & verify")
+                        : h.span.class("hidden").children()
+                    )
+                  )
+              })
+            )
     )
   )
 }
@@ -1073,31 +1190,279 @@ const renderFooterDrawer = (h: H, model: ScoutModelType) => {
 }
 
 const renderHero = (h: H) =>
-  h.section.class("py-10 sm:py-16").children(
-    h.div.class("max-w-4xl space-y-6").children(
-      h.h2.class("text-4xl font-semibold leading-[1.08] tracking-[-0.035em] text-[#1a1614] sm:text-[48px]").children(
-        "Catch UI state bugs on every PR preview."
-      ),
-      h.p.class("max-w-xl text-base leading-relaxed text-[#575049] sm:text-[17px]").children(
-        "Preview-only Worker middleware and a CI CLI. Fuzz live apps under faults, diff PRs against main, and check traces against TLA+."
-      ),
-      h.div.class("flex flex-wrap items-center gap-3 pt-2").children(
-        h.a
-          .attr("href", "#demo")
-          .class(
-            "inline-flex items-center rounded-lg bg-[#1a1614] px-4 py-2.5 font-mono text-xs font-medium text-white transition hover:bg-[#332c28]"
-          )
-          .children("Try the sandbox"),
-        h.button
-          .attr("type", "button")
-          .on("click", ScoutMessage.SwitchedPageView({ view: "docs" }))
-          .class(
-            "cursor-pointer rounded-lg border border-[#e5ddd0] bg-white px-4 py-2.5 font-mono text-xs font-medium text-[#1a1614] transition hover:border-[#1a1614]"
-          )
-          .children("Read the docs")
-      )
+  h.section.class("mx-auto max-w-3xl pt-8 pb-6 text-center sm:pt-12 sm:pb-8").children(
+    h.h2.class("text-3xl font-semibold leading-[1.08] tracking-[-0.035em] text-[#1a1614] sm:text-[44px]").children(
+      "Catch UI bugs, leaks & slow paths in one sweep."
+    ),
+    h.p.class("mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[#575049] sm:text-base").children(
+      "Point Scout at any URL or PR preview. One run sweeps state invariants, WASM TLA+ / Spock traces, DOM leak attribution, boot waterfalls, and input latency."
     )
   )
+
+const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
+  const activeBugs = [
+    model.bugSilentPayload,
+    model.bugStaleRace,
+    model.bugSwallowed500,
+    model.bugDoubleSubmit,
+    model.bugSerialWaterfall,
+    model.bugMainThreadStall,
+    model.bugIdleDomStorm
+  ].filter(Boolean).length
+  const timingById = new Map(model.sweepTimings.map((t) => [t.id, t]))
+  const bugCount = model.sweepFindings.filter((f) => f.kind === "bug").length
+  const perfCount = model.sweepFindings.filter((f) => f.kind === "perf").length
+  const hasRun = model.sweepDurationMs !== null
+
+  return h.section
+    .attr("id", "demo")
+    .class("mx-auto max-w-3xl overflow-hidden rounded-2xl border border-[#e5ddd0] bg-white shadow-[0_12px_40px_-24px_rgba(26,22,20,0.22)]")
+    .children(
+      h.div
+        .attr("id", "preview-pane")
+        .class("flex flex-wrap items-center justify-between gap-3 border-b border-[#efe8dc] bg-[#fcfaf7] px-5 py-4")
+        .children(
+          h.div.class("min-w-0 space-y-1").children(
+            h.div.class("flex items-center gap-2 font-mono text-xs text-[#1a1614]").children(
+              h.span
+                .attr("id", "preview-pulse")
+                .class(
+                  `inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
+                    activeBugs === 0 ? "bg-[#16a34a]" : model.isRunningSweep ? "animate-pulse bg-[#ea580c]" : "bg-[#ea580c]"
+                  }`
+                )
+                .children(),
+              h.span.class("truncate font-semibold").children("pr-42.acme-checkout.pages.dev"),
+              h.span
+                .class(
+                  `rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                    activeBugs === 0
+                      ? "bg-[#f0fdf4] text-[#166534]"
+                      : "bg-[#fff7ed] text-[#c2410c]"
+                  }`
+                )
+                .children(activeBugs === 0 ? "clean" : `${activeBugs} bugs planted`)
+            ),
+            h.div.class("flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#78716c]").children(
+              h.span.children(`UI ${formatDollars(model.uiTotalCents)}`),
+              h.span.class("text-[#d6cdc0]").children("·"),
+              h.span
+                .class(model.uiTotalCents !== model.payloadChargeCents ? "font-semibold text-[#c2410c]" : "")
+                .children(`payload ${formatDollars(model.payloadChargeCents)}`),
+              h.span.class("text-[#d6cdc0]").children("·"),
+              h.span.children(`orders ${model.submittedOrderCount}`),
+              hasRun
+                ? h.span.class("text-[#d6cdc0]").children("·")
+                : h.span.class("hidden").children(),
+              hasRun
+                ? h.span.class("text-[#1a1614]").children(
+                    `${model.sweepStatesExplored} states · ${model.sweepWasmStates} TLA+ · ${model.sweepDurationMs}ms`
+                  )
+                : h.span.class("hidden").children()
+            )
+          ),
+          h.div.class("flex items-center gap-2").children(
+            h.button
+              .attr("type", "button")
+              .attr("data-testid", "toggle-all-bugs")
+              .on("click", ScoutMessage.SetAllBugs({ enabled: activeBugs === 0 }))
+              .class(
+                "cursor-pointer rounded-lg border border-[#e5ddd0] bg-white px-3 py-2 font-mono text-xs text-[#575049] transition hover:border-[#1a1614] hover:text-[#1a1614]"
+              )
+              .children(activeBugs === 0 ? "Plant bugs" : "Fix all"),
+            h.button
+              .attr("type", "button")
+              .attr("data-testid", "run-sweep")
+              .on("click", ScoutMessage.ClickedRunSweep())
+              .class(
+                "cursor-pointer rounded-lg bg-[#c2410c] px-4 py-2 font-mono text-xs font-semibold text-white shadow-sm transition hover:bg-[#9a3412]"
+              )
+              .children(model.isRunningSweep ? "Running Scout..." : "▶ Run Scout")
+          )
+        ),
+      model.liveBanner
+        ? h.div
+            .attr("data-testid", "live-banner")
+            .class("flex items-center gap-2 border-b border-[#fed7aa] bg-[#fff7ed] px-5 py-2 font-mono text-[11px] text-[#9a3412]")
+            .children(
+              h.span.class("inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#ea580c]").children(),
+              h.span.class("truncate").children(model.liveBanner)
+            )
+        : h.span.class("hidden").children(),
+      h.div.class("space-y-4 p-5").children(
+        h.div.class("flex flex-wrap items-center gap-1.5").children(
+          ...DEFAULT_SWEEP_LAYERS.map((layerId) => {
+            const active = model.sweepEnabledLayers.includes(layerId)
+            const t = timingById.get(layerId)
+            const badge = t ? ` · ${t.findingsCount}/${t.durationMs}ms` : ""
+            return h.button
+              .key(layerId)
+              .attr("type", "button")
+              .attr("data-testid", `layer-toggle-${layerId}`)
+              .on("click", ScoutMessage.ToggledSweepLayer({ layerId }))
+              .class(
+                `cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
+                  !active
+                    ? "border-[#e5ddd0] bg-[#faf7f2] text-[#a8a29e]"
+                    : t && t.findingsCount > 0
+                      ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
+                      : t
+                        ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]"
+                        : "border-[#1a1614] bg-[#1a1614] text-white"
+                }`
+              )
+              .children(`${active ? "●" : "○"} ${layerId}${badge}`)
+          })
+        ),
+        !hasRun
+          ? h.div
+              .class("rounded-xl border border-dashed border-[#e5ddd0] bg-[#faf7f2]/70 px-5 py-7 text-center")
+              .children(
+                h.div.class("text-sm font-medium text-[#1a1614]").children("Hit ▶ Run Scout to sweep the live checkout app."),
+                h.div.class("mt-1.5 font-mono text-[11px] text-[#78716c]").children(
+                  "Runs live in this tab: idle DOM MutationObserver · WASM Checkout.tla · state-machine fuzzer · boot waterfall · click-to-paint INP · viewport audit."
+                )
+              )
+          : model.sweepFindings.length === 0
+            ? h.div
+                .attr("data-testid", "sweep-pass")
+                .class("flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-4 font-mono text-xs text-[#166534]")
+                .children(
+                  h.span.children(
+                    `PASS — 0 findings across ${model.sweepTimings.length} layers (${model.sweepDurationMs}ms).`
+                  ),
+                  h.span.class("text-[11px] text-[#15803d]").children(
+                    `${model.sweepStatesExplored} live states · ${model.sweepWasmStates} TLA+ states`
+                  )
+                )
+            : h.div.class("space-y-2.5").children(
+                h.div.class("flex items-center justify-between font-mono text-[11px] text-[#78716c]").children(
+                  h.span.children(
+                    `${model.sweepFindings.length} findings ranked by impact (${bugCount} bugs · ${perfCount} perf)`
+                  ),
+                  h.span.children("click Fix & verify on any row")
+                ),
+                ...model.sweepFindings.map((f) => {
+                  const isCrit = f.severity === "critical"
+                  return h.div
+                    .key(f.id)
+                    .class(
+                      `rounded-xl border p-3.5 font-mono text-[11px] ${
+                        isCrit ? "border-[#fca5a5] bg-[#fef2f2]/70" : "border-[#efe8dc] bg-[#faf7f2]/70"
+                      }`
+                    )
+                    .children(
+                      h.div.class("flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap").children(
+                        h.div.class("min-w-0 space-y-1").children(
+                          h.div.class("flex flex-wrap items-center gap-1.5").children(
+                            h.span
+                              .class(
+                                `rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                                  isCrit
+                                    ? "bg-[#b91c1c] text-white"
+                                    : f.kind === "bug"
+                                      ? "bg-[#fee2e2] text-[#b91c1c]"
+                                      : "bg-[#ffedd5] text-[#9a3412]"
+                                }`
+                              )
+                              .children(`${f.severity}/${f.kind}`),
+                            h.span.class("font-semibold text-[#c2410c]").children(f.layer),
+                            h.span.class("text-[10px] text-[#8a7f74]").children(`score=${f.impactScore}`)
+                          ),
+                          h.div.class("font-semibold text-[#1a1614]").children(f.title),
+                          h.div.class("break-words text-[10.5px] text-[#575049]").children(`where: ${f.attribution}`),
+                          h.div.class("break-words text-[10.5px] text-[#78716c]").children(`why: ${f.detail}`),
+                          h.div.class("text-[10px] text-[#8a7f74]").children(`check: scout verify ${f.id}`)
+                        ),
+                        f.fixBug
+                          ? h.button
+                              .attr("type", "button")
+                              .attr("data-testid", `fix-sweep-${f.fixBug}`)
+                              .on("click", ScoutMessage.ClickedFixSweepFinding({ bug: f.fixBug }))
+                              .class(
+                                "shrink-0 cursor-pointer rounded-lg bg-[#1a1614] px-3 py-1.5 text-[11px] font-medium text-white transition hover:bg-[#332c28]"
+                              )
+                              .children("Fix & verify")
+                          : h.span.class("hidden").children()
+                      )
+                    )
+                })
+              )
+      ),
+      h.div.class("border-t border-[#efe8dc] bg-[#fcfaf7] px-5 py-3").children(
+        h.div.class("flex flex-wrap items-center justify-between gap-3 font-mono text-[11px]").children(
+          h.div.class("flex flex-wrap items-center gap-4").children(
+            h.button
+              .attr("type", "button")
+              .attr("data-testid", "toggle-bug-drawer")
+              .on("click", ScoutMessage.ToggledDisclosure({ panel: "bugs" }))
+              .class("cursor-pointer text-[#575049] transition hover:text-[#1a1614]")
+              .children(model.showBugDrawer ? `Planted bugs (${activeBugs}/7) ▴` : `Planted bugs (${activeBugs}/7) ▾`),
+            h.button
+              .attr("type", "button")
+              .attr("data-testid", "toggle-wire-drawer")
+              .on("click", ScoutMessage.ToggledDisclosure({ panel: "wire" }))
+              .class("cursor-pointer text-[#575049] transition hover:text-[#1a1614]")
+              .children(
+                model.showWireDrawer
+                  ? `WebMCP wire (${model.wireCallCount}) ▴`
+                  : `WebMCP wire (${model.wireCallCount}) ▾`
+              )
+          ),
+          h.span.class("text-[10.5px] text-[#8a7f74]").children("CLI adds native Spock via --spock")
+        ),
+        model.showBugDrawer
+          ? h.div.class("mt-3 flex flex-wrap gap-1.5 border-t border-[#efe8dc] pt-3").children(
+              ...(
+                [
+                  ["silentPayload", "Silent payload", model.bugSilentPayload],
+                  ["staleRace", "Stale race", model.bugStaleRace],
+                  ["swallowed500", "Swallowed 500", model.bugSwallowed500],
+                  ["doubleSubmit", "Double submit", model.bugDoubleSubmit],
+                  ["serialWaterfall", "Serial waterfall", model.bugSerialWaterfall],
+                  ["mainThreadStall", "Main-thread stall", model.bugMainThreadStall],
+                  ["idleDomStorm", "Idle DOM storm", model.bugIdleDomStorm]
+                ] as const
+              ).map(([bugKey, label, on]) =>
+                h.button
+                  .key(bugKey)
+                  .attr("type", "button")
+                  .on("click", ScoutMessage.ToggledBug({ bug: bugKey }))
+                  .class(
+                    `cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
+                      on
+                        ? "border-[#fed7aa] bg-[#fff7ed] text-[#c2410c]"
+                        : "border-[#e5ddd0] bg-white text-[#78716c]"
+                    }`
+                  )
+                  .children(`${on ? "●" : "○"} ${label}`)
+              )
+            )
+          : h.span.class("hidden").children(),
+        model.showWireDrawer
+          ? h.div.class("mt-3 border-t border-[#efe8dc] pt-3").children(
+              model.wireLogs.length === 0
+                ? h.div.class("font-mono text-[11px] text-[#8a7f74]").children("Hit ▶ Run Scout to stream live WebMCP tool calls.")
+                : h.div
+                    .class("max-h-[160px] space-y-1 overflow-auto rounded-xl bg-[#141312] p-3 font-mono text-[10.5px] leading-5")
+                    .children(
+                      ...model.wireLogs.slice(0, 12).map((row) =>
+                        h.div.key(String(row.id)).class("flex flex-wrap items-center gap-2 text-[#faf7f2]").children(
+                          h.span.class("text-[#fdba74]").children(row.tool),
+                          h.span.class("truncate text-[#a8a29e]").children(row.inputSummary),
+                          h.span.class("text-[#86efac]").children(`→ ${row.outputSummary}`),
+                          row.redacted
+                            ? h.span.class("rounded bg-[#dc2626]/25 px-1.5 text-[9.5px] text-[#fca5a5]").children("[REDACTED]")
+                            : h.span.class("hidden").children(),
+                          h.span.class("ml-auto text-[#78716c]").children(`${row.durationMs}ms`)
+                        )
+                      )
+                    )
+            )
+          : h.span.class("hidden").children()
+      )
+    )
+}
 
 const renderWorkflow = (h: H) => {
   const steps = [
@@ -1136,10 +1501,22 @@ const renderDemoBar = (h: H, model: ScoutModelType) =>
         "Try it in the browser"
       ),
       h.p.class("text-sm text-[#78716c]").children(
-        "The same engine you run in CI, pointed at a sample checkout with six planted logic and speed bugs."
+        "The same pluggable layer engine you hand to an agent, pointed at a sample checkout with seven planted bugs."
       )
     ),
-    h.div.class("inline-flex rounded-xl border border-[#e5ddd0] bg-white p-1 font-mono text-xs").children(
+    h.div.class("inline-flex flex-wrap rounded-xl border border-[#e5ddd0] bg-white p-1 font-mono text-xs").children(
+      h.button
+        .attr("type", "button")
+        .attr("data-testid", "tab-sweep")
+        .on("click", ScoutMessage.SwitchedTab({ tab: "sweep" }))
+        .class(
+          `cursor-pointer rounded-lg px-3.5 py-1.5 transition ${
+            model.activeTab === "sweep"
+              ? "bg-[#1a1614] font-medium text-white"
+              : "text-[#575049] hover:text-[#1a1614]"
+          }`
+        )
+        .children("Sweep"),
       h.button
         .attr("type", "button")
         .attr("data-testid", "tab-hunter")
@@ -1195,6 +1572,7 @@ const ScoutAppBase = ScoutDef.make({
   init: ($) => {
     const model = initialModel()
     syncLatestModel(model)
+    syncIdleStormLoop(model.bugIdleDomStorm)
     return $.set(model).run(InitScout.make({}))
   },
 
@@ -1240,6 +1618,8 @@ const ScoutAppBase = ScoutDef.make({
       const bugDoubleSubmit = bug === "doubleSubmit" ? !$.model.bugDoubleSubmit : $.model.bugDoubleSubmit
       const bugSerialWaterfall = bug === "serialWaterfall" ? !$.model.bugSerialWaterfall : $.model.bugSerialWaterfall
       const bugMainThreadStall = bug === "mainThreadStall" ? !$.model.bugMainThreadStall : $.model.bugMainThreadStall
+      const bugIdleDomStorm = bug === "idleDomStorm" ? !$.model.bugIdleDomStorm : $.model.bugIdleDomStorm
+      syncIdleStormLoop(bugIdleDomStorm)
       const prices = computePrices($.model.billingCycle, $.model.appliedCoupon, bugSilentPayload)
       const next = $.evolve({
         bugSilentPayload,
@@ -1248,6 +1628,7 @@ const ScoutAppBase = ScoutDef.make({
         bugDoubleSubmit,
         bugSerialWaterfall,
         bugMainThreadStall,
+        bugIdleDomStorm,
         ...prices
       })
       syncLatestModel(next.model)
@@ -1255,6 +1636,7 @@ const ScoutAppBase = ScoutDef.make({
     },
 
     SetAllBugs: ($, { enabled }) => {
+      syncIdleStormLoop(enabled)
       const prices = computePrices($.model.billingCycle, $.model.appliedCoupon, enabled)
       const next = $.evolve({
         bugSilentPayload: enabled,
@@ -1263,9 +1645,66 @@ const ScoutAppBase = ScoutDef.make({
         bugDoubleSubmit: enabled,
         bugSerialWaterfall: enabled,
         bugMainThreadStall: enabled,
+        bugIdleDomStorm: enabled,
         fixedFingerprints: [],
-        liveBanner: enabled ? "All 6 bugs planted" : "All 6 bugs fixed — re-run to verify PASS",
+        liveBanner: enabled ? "All 7 bugs planted" : "All 7 bugs fixed — re-run to verify PASS",
         ...prices
+      })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    ToggledSweepLayer: ($, { layerId }) => {
+      const exists = $.model.sweepEnabledLayers.includes(layerId)
+      const sweepEnabledLayers = exists
+        ? $.model.sweepEnabledLayers.filter((id) => id !== layerId)
+        : [...$.model.sweepEnabledLayers, layerId]
+      const next = $.evolve({ sweepEnabledLayers })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    ClickedRunSweep: ($) => {
+      const next = $.evolve({ activeTab: "sweep", isRunningSweep: true })
+      syncLatestModel(next.model)
+      return next.run(RunSweepCmd.make({}))
+    },
+
+    ClickedFixSweepFinding: ($, { bug }) => {
+      const bugSilentPayload = bug === "silentPayload" ? false : $.model.bugSilentPayload
+      const bugStaleRace = bug === "staleRace" ? false : $.model.bugStaleRace
+      const bugSwallowed500 = bug === "swallowed500" ? false : $.model.bugSwallowed500
+      const bugDoubleSubmit = bug === "doubleSubmit" ? false : $.model.bugDoubleSubmit
+      const bugSerialWaterfall = bug === "serialWaterfall" ? false : $.model.bugSerialWaterfall
+      const bugMainThreadStall = bug === "mainThreadStall" ? false : $.model.bugMainThreadStall
+      const bugIdleDomStorm = bug === "idleDomStorm" ? false : $.model.bugIdleDomStorm
+      syncIdleStormLoop(bugIdleDomStorm)
+      const prices = computePrices($.model.billingCycle, $.model.appliedCoupon, bugSilentPayload)
+      const next = $.evolve({
+        bugSilentPayload,
+        bugStaleRace,
+        bugSwallowed500,
+        bugDoubleSubmit,
+        bugSerialWaterfall,
+        bugMainThreadStall,
+        bugIdleDomStorm,
+        activeTab: "sweep",
+        isRunningSweep: true,
+        ...prices
+      })
+      syncLatestModel(next.model)
+      return next.run(RunSweepCmd.make({}))
+    },
+
+    SweepFinished: ($, { durationMs, timings, findings, statesExplored, stepsExecuted, wasmStates }) => {
+      const next = $.evolve({
+        isRunningSweep: false,
+        sweepDurationMs: durationMs,
+        sweepTimings: timings,
+        sweepFindings: findings,
+        sweepStatesExplored: statesExplored,
+        sweepStepsExecuted: stepsExecuted,
+        sweepWasmStates: wasmStates
       })
       syncLatestModel(next.model)
       return next
@@ -1612,7 +2051,9 @@ const ScoutAppBase = ScoutDef.make({
             ? $.evolve({ showSpecTrace: !$.model.showSpecTrace })
             : panel === "wire"
               ? $.evolve({ showWireDrawer: !$.model.showWireDrawer })
-              : $.evolve({ showFindingTicket: !$.model.showFindingTicket })
+              : panel === "bugs"
+                ? $.evolve({ showBugDrawer: !$.model.showBugDrawer })
+                : $.evolve({ showFindingTicket: !$.model.showFindingTicket })
       syncLatestModel(next.model)
       return next
     },
@@ -1684,22 +2125,13 @@ const ScoutAppBase = ScoutDef.make({
         ),
         model.pageView === "docs"
           ? h.div.class("pt-10").children(renderDocsPage(h, model))
-          : h.div.class("space-y-6 pb-12").children(
+          : h.div.class("space-y-8 pb-12").children(
               renderHero(h),
-              renderWorkflow(h),
-              renderDemoBar(h, model),
-              h.main.class("grid gap-6 pt-2 lg:grid-cols-2 lg:items-start").children(
-                renderPreviewPane(h, model),
-                model.activeTab === "hunter"
-                  ? renderHunterPane(h, model)
-                  : model.activeTab === "diff"
-                    ? renderDiffPane(h, model)
-                    : model.activeTab === "bench"
-                      ? renderBenchPane(h, model)
-                      : renderSpecPane(h, model)
-              ),
-              renderWireDrawer(h, model),
-              h.div.class("pt-8").children(renderFooterDrawer(h, model))
+              renderUnifiedDemoWidget(h, model),
+              h.div.class("mx-auto max-w-3xl").children(
+                renderWorkflow(h),
+                renderFooterDrawer(h, model)
+              )
             )
       )
     )
@@ -1708,6 +2140,7 @@ const ScoutAppBase = ScoutDef.make({
 const CommandHandlers = Layer.mergeAll(
   InitScout.layer,
   FetchCatalogCmd.layer,
+  RunSweepCmd.layer,
   RunHunterCmd.layer,
   RunDiffCmd.layer,
   RunSpecCmd.layer,
