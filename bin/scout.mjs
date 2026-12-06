@@ -35,7 +35,7 @@ Usage:
   scout diff <baseline-url> <candidate-url> [--inject] [--auto] [--steps N] [--throttle cpu=4,net=fast3g] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
   scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--cmux surface:N] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
   scout bench <url> [--vs <baseline-url>] [--runs 3] [--steps 5] [--throttle cpu=4,net=fast3g] [--inject] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--json]
-  scout sweep <url> [--pack fast|deep|perf|bugs] [--layers id1,id2] [--inject] [--throttle cpu=4,net=fast3g] [--agent] [--no-receipts] [--json]
+  scout sweep <url> [--pack fast|deep|perf|bugs] [--layers id1,id2] [--spock File.spock] [--spock-model name] [--spock-map map.mjs] [--inject] [--throttle cpu=4,net=fast3g] [--agent] [--no-receipts] [--json]
   scout verify <finding-id-or-json> [--inject] [--json]
 
 Env auth (avoids secrets in argv / ps):
@@ -79,6 +79,9 @@ let vsUrl = null
 let benchRuns = 3
 let packName = null
 let explicitLayers = null
+let spockSpecFile = null
+let spockModelName = null
+let spockMapFile = null
 const positional = []
 
 for (let i = 0; i < args.length; i++) {
@@ -153,6 +156,18 @@ for (let i = 0; i < args.length; i++) {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean)
+    continue
+  }
+  if (arg === "--spock") {
+    spockSpecFile = args[++i] ?? null
+    continue
+  }
+  if (arg === "--spock-model") {
+    spockModelName = args[++i] ?? null
+    continue
+  }
+  if (arg === "--spock-map") {
+    spockMapFile = args[++i] ?? null
     continue
   }
   if (arg.startsWith("-")) continue
@@ -770,6 +785,9 @@ try {
           wsEvents: collector?.wsEvents ?? [],
           consoleLog: collector?.consoleLog ?? [],
           pageErrors: collector?.pageErrors ?? [],
+          spockSpec: spockSpecFile ? path.resolve(spockSpecFile) : null,
+          spockModel: spockModelName,
+          spockMap: spockMapFile ? path.resolve(spockMapFile) : null,
           discoveredActions
         },
         seedFindings

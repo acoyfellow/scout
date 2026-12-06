@@ -2,9 +2,12 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { cdpCoverageLayer } from "./cdpCoverage.ts"
+import { framePacingLayer } from "./framePacing.ts"
+import { inputLatencyLayer } from "./inputLatency.ts"
 import { memLeaksLayer } from "./memLeaks.ts"
 import { netHygieneLayer } from "./netHygiene.ts"
 import { secHygieneLayer } from "./secHygiene.ts"
+import { spockLayer } from "./spockLayer.ts"
 import { streamChaosLayer } from "./streamChaos.ts"
 import { uiMatrixLayer } from "./uiMatrix.ts"
 import {
@@ -25,16 +28,19 @@ export const BUILTIN_LAYERS: readonly ScoutLayer[] = [
   netHygieneLayer,
   uiMatrixLayer,
   secHygieneLayer,
+  framePacingLayer,
+  inputLatencyLayer,
   memLeaksLayer,
-  streamChaosLayer
+  streamChaosLayer,
+  spockLayer
 ]
 
 export const LAYER_PACKS: Record<string, readonly string[]> = {
-  fast: ["cdp:coverage", "net:hygiene", "ui:matrix", "sec:hygiene"],
+  fast: ["cdp:coverage", "net:hygiene", "ui:matrix", "sec:hygiene", "spec:spock"],
   deep: BUILTIN_LAYERS.map((l) => l.id),
   all: BUILTIN_LAYERS.map((l) => l.id),
-  perf: ["cdp:coverage", "net:hygiene"],
-  bugs: ["ui:matrix", "sec:hygiene", "mem:leaks", "chaos:stream"]
+  perf: ["cdp:coverage", "net:hygiene", "perf:frames", "perf:inp"],
+  bugs: ["ui:matrix", "sec:hygiene", "mem:leaks", "chaos:stream", "spec:spock"]
 }
 
 export const loadCustomLayers = async (cwd: string): Promise<readonly ScoutLayer[]> => {

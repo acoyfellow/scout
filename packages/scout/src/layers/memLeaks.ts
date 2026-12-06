@@ -4,10 +4,28 @@ const MUTATION_METER_SCRIPT = `(() => {
   if (window.__SCOUT_MUT__) return;
   let count = 0;
   let startedAt = performance.now();
-  const mo = new MutationObserver((records) => { count += records.length; });
+  const byTarget = new Map();
+  const describeEl = (node) => {
+    const el = node && node.nodeType === 1 ? node : node && node.parentElement;
+    if (!el || !el.tagName) return "document";
+    const tag = el.tagName.toLowerCase();
+    const id = el.id ? "#" + el.id : "";
+    const cls = typeof el.className === "string" && el.className.trim()
+      ? "." + el.className.trim().split(/\\s+/).slice(0, 2).join(".")
+      : "";
+    return (tag + id + cls).slice(0, 48);
+  };
+  const mo = new MutationObserver((records) => {
+    for (const r of records) {
+      count++;
+      const kind = r.type === "attributes" ? "attr:" + (r.attributeName || "?") : r.type;
+      const key = kind + " on " + describeEl(r.target);
+      byTarget.set(key, (byTarget.get(key) || 0) + 1);
+    }
+  });
   const start = () => {
     if (document.documentElement) {
-      mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true });
+      mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
     }
   };
   if (document.readyState === "loading") {
@@ -16,10 +34,18 @@ const MUTATION_METER_SCRIPT = `(() => {
     start();
   }
   window.__SCOUT_MUT__ = {
-    reset() { count = 0; startedAt = performance.now(); },
+    reset() {
+      count = 0;
+      startedAt = performance.now();
+      byTarget.clear();
+    },
     read() {
-      const elapsedSec = Math.max(0.2, (performance.now() - startedAt) / 1000);
-      return { count, ratePerSec: Math.round(count / elapsedSec) };
+      const elapsedMs = Math.max(100, Math.round(performance.now() - startedAt));
+      const top = Array.from(byTarget.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([target, n]) => ({ target, count: n }));
+      return { count, elapsedMs, ratePerSec: Math.round((count * 1000) / elapsedMs), top };
     }
   };
 })();`
@@ -45,6 +71,59 @@ export const memLeaksLayer: ScoutLayer = {
     const findings: ScoutFinding[] = []
     if (!ctx.cdp) return findings
 
+    await ctx.page.waitForTimeout(150)
+    await ctx.page.evaluate(() => {
+      const w = window as unknown as { __SCOUT_MUT__?: { reset: () => void } }
+      w.__SCOUT_MUT__?.reset()
+    })
+    await ctx.page.waitForTimeout(450)
+    const idleMut = (await ctx.page
+      .evaluate(() => {
+        const w = window as unknown as {
+          __SCOUT_MUT__?: {
+            read: () => {
+              count: number
+              elapsedMs: number
+              ratePerSec: number
+              top: Array<{ target: string; count: number }>
+            }
+          }
+        }
+        return w.__SCOUT_MUT__
+          ? w.__SCOUT_MUT__.read()
+          : { count: 0, elapsedMs: 450, ratePerSec: 0, top: [] }
+      })
+      .catch(() => ({ count: 0, elapsedMs: 450, ratePerSec: 0, top: [] }))) as {
+      count: number
+      elapsedMs: number
+      ratePerSec: number
+      top: Array<{ target: string; count: number }>
+    }
+
+    if (idleMut.ratePerSec >= 120) {
+      const culprits = idleMut.top.map((t) => `${t.count}x ${t.target}`).join(", ")
+      const topAttr = idleMut.top[0]?.target ?? "documentElement MutationObserver"
+      findings.push({
+        id: makeFindingId("mem:leaks", `idle-dom-mutation-storm:${topAttr}`),
+        layer: "mem:leaks",
+        kind: "perf",
+        severity: idleMut.ratePerSec >= 400 ? "high" : "medium",
+        confidence: 0.94,
+        impactScore: Math.round(severityWeight(idleMut.ratePerSec >= 400 ? "high" : "medium") + 20),
+        title: `Idle DOM mutation storm: ${idleMut.ratePerSec} mutations/sec with no user input`,
+        attribution: culprits || topAttr,
+        detail: `Observed ${idleMut.count} DOM mutations during a ${idleMut.elapsedMs}ms true-idle window (${idleMut.ratePerSec}/sec). Top culprits: ${culprits || "unknown"}.`,
+        metric: { name: "idle_mutations_per_sec", value: idleMut.ratePerSec, unit: "mut/s", threshold: 120 },
+        fixHint: `Sleep rAF/timer loops when settled on ${topAttr}.`,
+        verifySpec: {
+          url: ctx.url,
+          layer: "mem:leaks",
+          checkId: `idle-dom-mutation-storm:${topAttr}`,
+          baselineValue: idleMut.ratePerSec
+        }
+      })
+    }
+
     const safeActions = ctx.discoveredActions.slice(0, 2)
     const fallbackButtons =
       safeActions.length > 0
@@ -57,7 +136,7 @@ export const memLeaksLayer: ScoutLayer = {
                   const txt = (el.textContent || el.getAttribute("aria-label") || "").trim()
                   return r.width > 4 && r.height > 4 && !/delete|remove|logout|sign out|send|submit/i.test(txt)
                 })
-                .slice(0, 3)
+                .slice(0, 2)
                 .map((el) => {
                   const id = el.id ? `#${el.id}` : ""
                   return id || `button:has-text(${JSON.stringify((el.textContent || "").trim().slice(0, 24))})`
@@ -80,7 +159,7 @@ export const memLeaksLayer: ScoutLayer = {
     }
 
     await runOneCycle()
-    await ctx.page.waitForTimeout(150)
+    await ctx.page.waitForTimeout(120)
     await ctx.cdp.send("HeapProfiler.collectGarbage").catch(() => {})
     const before = await readMetrics(ctx.cdp)
 
@@ -132,40 +211,6 @@ export const memLeaksLayer: ScoutLayer = {
           layer: "mem:leaks",
           checkId: "post-gc-retention",
           baselineValue: nodeDelta
-        }
-      })
-    }
-
-    await ctx.page.evaluate(() => {
-      const w = window as unknown as { __SCOUT_MUT__?: { reset: () => void } }
-      w.__SCOUT_MUT__?.reset()
-    })
-    await ctx.page.waitForTimeout(450)
-    const idleMut = (await ctx.page
-      .evaluate(() => {
-        const w = window as unknown as { __SCOUT_MUT__?: { read: () => { count: number; ratePerSec: number } } }
-        return w.__SCOUT_MUT__ ? w.__SCOUT_MUT__.read() : { count: 0, ratePerSec: 0 }
-      })
-      .catch(() => ({ count: 0, ratePerSec: 0 }))) as { count: number; ratePerSec: number }
-
-    if (idleMut.ratePerSec >= 120) {
-      findings.push({
-        id: makeFindingId("mem:leaks", "idle-dom-mutation-storm"),
-        layer: "mem:leaks",
-        kind: "perf",
-        severity: idleMut.ratePerSec >= 400 ? "high" : "medium",
-        confidence: 0.9,
-        impactScore: Math.round(severityWeight(idleMut.ratePerSec >= 400 ? "high" : "medium") + 20),
-        title: `Idle DOM mutation storm: ${idleMut.ratePerSec} mutations/sec with no user input`,
-        attribution: "documentElement MutationObserver",
-        detail: `Observed ${idleMut.count} DOM mutations during an 800ms idle window (${idleMut.ratePerSec}/sec). Usually caused by runaway timers, reactivity loops, or unthrottled animations.`,
-        metric: { name: "idle_mutations_per_sec", value: idleMut.ratePerSec, unit: "mut/s", threshold: 120 },
-        fixHint: "Inspect active setInterval / requestAnimationFrame / reactive $effect loops firing while idle.",
-        verifySpec: {
-          url: ctx.url,
-          layer: "mem:leaks",
-          checkId: "idle-dom-mutation-storm",
-          baselineValue: idleMut.ratePerSec
         }
       })
     }

@@ -87,6 +87,9 @@ export interface LayerContext {
   readonly wsEvents: readonly WsRecord[]
   readonly consoleLog: readonly ConsoleRecord[]
   readonly pageErrors: readonly string[]
+  readonly spockSpec?: string | null
+  readonly spockModel?: string | null
+  readonly spockMap?: string | null
   readonly discoveredActions: readonly {
     readonly name: string
     readonly examples?: readonly Record<string, unknown>[]
