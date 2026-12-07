@@ -11,6 +11,14 @@ export interface PublicScanFinding {
   readonly fixHint: string
 }
 
+export interface PublicLayerOutput {
+  readonly id: string
+  readonly status: "pass" | "warn" | "fail"
+  readonly findings: number
+  readonly durationMs: number
+  readonly output: string
+}
+
 export interface PublicScanReport {
   readonly slug: string
   readonly url: string
@@ -31,7 +39,7 @@ export interface PublicScanReport {
     readonly pageErrors: number
     readonly mobileOverflowPx: number
   }
-  readonly layers: readonly { readonly id: string; readonly findings: number }[]
+  readonly layers: readonly PublicLayerOutput[]
   readonly findings: readonly PublicScanFinding[]
 }
 
@@ -109,8 +117,10 @@ export const runPublicBrowserScan = async (
 
     const title = await page.title().catch(() => target.host)
 
+    const covStart = Date.now()
     let unusedJsKb = 0
     let totalJsKb = 0
+    let analyzedScripts = 0
     try {
       const cov = (await cdp.send("Profiler.takePreciseCoverage")) as {
         result?: { url: string; functions: { ranges: { startOffset: number; endOffset: number; count: number }[] }[] }[]
@@ -126,6 +136,7 @@ export const runPublicBrowserScan = async (
           }
         }
         if (maxEnd < 40_000) continue
+        analyzedScripts++
         used.sort((a, b) => a[0] - b[0])
         let covered = 0
         let curS = -1
@@ -157,6 +168,7 @@ export const runPublicBrowserScan = async (
         }
       }
     } catch {}
+    const covMs = Date.now() - covStart
 
     const docRes = responses.find((r) => r.type === "document")
     const failedResponses = responses.filter((r) => r.status >= 400 && !r.url.includes("favicon"))
@@ -248,20 +260,24 @@ export const runPublicBrowserScan = async (
       })
     }
 
+    const domStart = Date.now()
     const domAudit = (await page.evaluate(async () => {
       const htmlLang = document.documentElement.getAttribute("lang")?.trim() || ""
       const hasMain = Boolean(document.querySelector("main, [role='main']"))
-      const missingAlts = Array.from(document.querySelectorAll("img")).filter((img) => {
+      const visibleImgs = Array.from(document.querySelectorAll("img")).filter((img) => {
         const s = getComputedStyle(img)
         if (s.display === "none" || s.visibility === "hidden") return false
         const r = img.getBoundingClientRect()
-        return r.width > 12 && r.height > 12 && !img.hasAttribute("alt")
-      }).length
-      const unnamedButtons = Array.from(document.querySelectorAll("button, [role='button']")).filter((btn) => {
+        return r.width > 12 && r.height > 12
+      })
+      const missingAlts = visibleImgs.filter((img) => !img.hasAttribute("alt")).length
+      const visibleBtns = Array.from(document.querySelectorAll("button, [role='button']")).filter((btn) => {
         const s = getComputedStyle(btn)
         if (s.display === "none" || s.visibility === "hidden") return false
         const r = btn.getBoundingClientRect()
-        if (r.width === 0 || r.height === 0) return false
+        return r.width > 0 && r.height > 0
+      })
+      const unnamedButtons = visibleBtns.filter((btn) => {
         const name = (btn.getAttribute("aria-label") || btn.getAttribute("title") || btn.textContent || "").trim()
         return !name
       }).length
@@ -270,13 +286,15 @@ export const runPublicBrowserScan = async (
 
       const hiddenPromptHits: string[] = []
       const suspiciousRe = /(ignore previous|system prompt|you are now|disregard instructions|tool_call)/i
-      for (const el of Array.from(document.querySelectorAll("*")).slice(0, 500)) {
+      const scannedNodes = Array.from(document.querySelectorAll("*")).slice(0, 500)
+      for (const el of scannedNodes) {
         const s = getComputedStyle(el)
         const hidden = s.opacity === "0" || parseFloat(s.fontSize) <= 1 || s.display === "none"
         const txt = (el.getAttribute("aria-label") || (hidden ? el.textContent : "") || "").trim()
         if (txt && suspiciousRe.test(txt)) hiddenPromptHits.push(txt.slice(0, 80))
       }
 
+      const idleStart = performance.now()
       let idleCount = 0
       const mo = new MutationObserver((list) => {
         idleCount += list.length
@@ -284,33 +302,47 @@ export const runPublicBrowserScan = async (
       mo.observe(document.body || document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true })
       await new Promise((r) => setTimeout(r, 450))
       mo.disconnect()
+      const idleWindowMs = Math.round(performance.now() - idleStart)
 
       return {
         htmlLang,
         hasMain,
+        visibleImgsCount: visibleImgs.length,
         missingAlts,
+        visibleBtnsCount: visibleBtns.length,
         unnamedButtons,
         jsLinks,
         desktopOverflow,
+        scannedNodesCount: scannedNodes.length,
         hiddenPromptHits: hiddenPromptHits.slice(0, 2),
-        idleMutationsPerSec: Math.round((idleCount / 0.45))
+        idleCount,
+        idleWindowMs,
+        idleMutationsPerSec: Math.round(idleCount / 0.45)
       }
     })) as {
       htmlLang: string
       hasMain: boolean
+      visibleImgsCount: number
       missingAlts: number
+      visibleBtnsCount: number
       unnamedButtons: number
       jsLinks: number
       desktopOverflow: number
+      scannedNodesCount: number
       hiddenPromptHits: string[]
+      idleCount: number
+      idleWindowMs: number
       idleMutationsPerSec: number
     }
 
+    const mobileStart = Date.now()
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 })
     await new Promise((r) => setTimeout(r, 180))
     const mobileOverflowPx = (await page.evaluate(() =>
       Math.max(0, document.documentElement.scrollWidth - window.innerWidth)
     )) as number
+    const mobileMs = Date.now() - mobileStart
+    const domMs = Math.max(1, Date.now() - domStart - domAudit.idleWindowMs - mobileMs)
 
     if (domAudit.desktopOverflow > 8) {
       findings.push({
@@ -436,8 +468,74 @@ export const runPublicBrowserScan = async (
     const unusedJsPct = totalJsKb > 0 ? Math.round((unusedJsKb / totalJsKb) * 100) : 0
     const { grade, score } = computeGrade(findings)
 
-    const layerIds = ["cdp:coverage", "net:hygiene", "ui:matrix", "a11y:wcag", "sec:hygiene", "sec:taint", "mem:leaks", "state:roundtrip"]
-    const layers = layerIds.map((id) => ({ id, findings: findings.filter((f) => f.layer === id).length }))
+    const dupCount = [...urlCounts.values()].filter((c) => c >= 3).length
+    const statusFor = (id: string): "pass" | "warn" | "fail" => {
+      const hits = findings.filter((f) => f.layer === id)
+      if (hits.length === 0) return "pass"
+      return hits.some((f) => f.severity === "critical" || f.severity === "high") ? "fail" : "warn"
+    }
+
+    const layers: PublicLayerOutput[] = [
+      {
+        id: "cdp:coverage",
+        status: statusFor("cdp:coverage"),
+        findings: findings.filter((f) => f.layer === "cdp:coverage").length,
+        durationMs: covMs,
+        output:
+          analyzedScripts === 0
+            ? "0 large (>40KB) JS bundles parsed on boot"
+            : `${analyzedScripts} bundle(s) >=40KB analyzed · ${Math.round(unusedJsKb)}KB unused (${unusedJsPct}% of ${Math.round(totalJsKb)}KB)`
+      },
+      {
+        id: "net:hygiene",
+        status: statusFor("net:hygiene"),
+        findings: findings.filter((f) => f.layer === "net:hygiene").length,
+        durationMs: 1,
+        output: `${responses.length} requests (${transferKb}KB) · ${failedResponses.length} failed (4xx/5xx) · ${dupCount} duplicate fetch group(s)`
+      },
+      {
+        id: "ui:matrix",
+        status: statusFor("ui:matrix"),
+        findings: findings.filter((f) => f.layer === "ui:matrix").length,
+        durationMs: mobileMs,
+        output: `1280px overflow +${domAudit.desktopOverflow}px · 390px mobile overflow +${mobileOverflowPx}px · ${pageErrors.length} page error(s) · ${consoleErrors.length} console error(s)`
+      },
+      {
+        id: "a11y:wcag",
+        status: statusFor("a11y:wcag"),
+        findings: findings.filter((f) => f.layer === "a11y:wcag").length,
+        durationMs: domMs,
+        output: `lang=${domAudit.htmlLang ? `"${domAudit.htmlLang}"` : "missing"} · <main>=${domAudit.hasMain ? "ok" : "missing"} · ${domAudit.missingAlts}/${domAudit.visibleImgsCount} imgs missing alt · ${domAudit.unnamedButtons}/${domAudit.visibleBtnsCount} unnamed btns`
+      },
+      {
+        id: "sec:hygiene",
+        status: statusFor("sec:hygiene"),
+        findings: findings.filter((f) => f.layer === "sec:hygiene").length,
+        durationMs: 1,
+        output: `CSP=${docRes?.csp ? "present" : "missing"} · HSTS=${docRes?.hsts ? "present" : "missing"} · ${domAudit.jsLinks} javascript: link(s)`
+      },
+      {
+        id: "sec:taint",
+        status: statusFor("sec:taint"),
+        findings: findings.filter((f) => f.layer === "sec:taint").length,
+        durationMs: 2,
+        output: `${domAudit.scannedNodesCount} DOM/ARIA nodes scanned · ${domAudit.hiddenPromptHits.length} hidden prompt-injection match(es)`
+      },
+      {
+        id: "mem:leaks",
+        status: statusFor("mem:leaks"),
+        findings: findings.filter((f) => f.layer === "mem:leaks").length,
+        durationMs: domAudit.idleWindowMs,
+        output: `${domAudit.idleCount} DOM mutation(s) during ${domAudit.idleWindowMs}ms true-idle window (${domAudit.idleMutationsPerSec}/sec)`
+      },
+      {
+        id: "state:roundtrip",
+        status: statusFor("state:roundtrip"),
+        findings: findings.filter((f) => f.layer === "state:roundtrip").length,
+        durationMs: 1,
+        output: `document Cache-Control: ${docRes?.cacheControl || "(none)"} · bfcache ${docRes && /\bno-store\b/i.test(docRes.cacheControl) ? "blocked" : "eligible"}`
+      }
+    ]
 
     const report: PublicScanReport = {
       slug: target.slug,

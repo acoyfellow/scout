@@ -727,7 +727,7 @@ const ScoutAppBase = ScoutDef.make({
   init: ($) => {
     const model = initialModel()
     syncLatestModel(model)
-    syncIdleStormLoop(model.pageView === "arena" && model.bugIdleDomStorm)
+    syncIdleStormLoop(false)
     return $.set(model).run(InitScout.make({}))
   },
 
@@ -764,7 +764,7 @@ const ScoutAppBase = ScoutDef.make({
       }
       const next = $.evolve({ pageView: view })
       syncLatestModel(next.model)
-      syncIdleStormLoop(view === "arena" && next.model.bugIdleDomStorm)
+      syncIdleStormLoop(false)
       return view === "docs" && !getLoadedDocs() ? next.run(LoadDocsCmd.make({})) : next
     },
 
@@ -801,7 +801,7 @@ const ScoutAppBase = ScoutDef.make({
       const bugSerialWaterfall = bug === "serialWaterfall" ? !$.model.bugSerialWaterfall : $.model.bugSerialWaterfall
       const bugMainThreadStall = bug === "mainThreadStall" ? !$.model.bugMainThreadStall : $.model.bugMainThreadStall
       const bugIdleDomStorm = bug === "idleDomStorm" ? !$.model.bugIdleDomStorm : $.model.bugIdleDomStorm
-      syncIdleStormLoop(bugIdleDomStorm)
+      syncIdleStormLoop(false)
       const prices = computePrices($.model.billingCycle, $.model.appliedCoupon, bugSilentPayload)
       const next = $.evolve({
         bugSilentPayload,
@@ -818,7 +818,7 @@ const ScoutAppBase = ScoutDef.make({
     },
 
     SetAllBugs: ($, { enabled }) => {
-      syncIdleStormLoop(enabled)
+      syncIdleStormLoop(false)
       const prices = computePrices($.model.billingCycle, $.model.appliedCoupon, enabled)
       const next = $.evolve({
         bugSilentPayload: enabled,
@@ -859,7 +859,7 @@ const ScoutAppBase = ScoutDef.make({
       const bugSerialWaterfall = bug === "serialWaterfall" ? false : $.model.bugSerialWaterfall
       const bugMainThreadStall = bug === "mainThreadStall" ? false : $.model.bugMainThreadStall
       const bugIdleDomStorm = bug === "idleDomStorm" ? false : $.model.bugIdleDomStorm
-      syncIdleStormLoop(bugIdleDomStorm)
+      syncIdleStormLoop(false)
       const prices = computePrices($.model.billingCycle, $.model.appliedCoupon, bugSilentPayload)
       const next = $.evolve({
         bugSilentPayload,

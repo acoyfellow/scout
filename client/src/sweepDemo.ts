@@ -106,7 +106,6 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
       const sweepStart = performance.now()
       const handle = ensureScoutMounted()
       const model = getLatestModel()
-      syncIdleStormLoop(model.bugIdleDomStorm)
       const enabled = new Set(model.sweepEnabledLayers)
       const timings: Array<{ id: string; durationMs: number; findingsCount: number }> = []
       const findings: Array<{
@@ -130,7 +129,9 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
         )
         const t0 = performance.now()
         const foundBefore = findings.length
+        syncIdleStormLoop(model.bugIdleDomStorm)
         const mut = await measureTrueIdleMutations(350)
+        syncIdleStormLoop(false)
         if (mut.ratePerSec >= 120) {
           findings.push({
             id: makeShortId("mem:idle", mut.culprit),

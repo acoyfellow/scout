@@ -32,6 +32,9 @@ const CATALOG = [
   { id: "priority-builds", name: "Priority Build Queue", tag: "pro", priceCents: 1900 }
 ]
 
+const DOCUMENT_CSP =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'"
+
 const SECURITY_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
@@ -91,7 +94,7 @@ export default {
         const cachedObj = await env.REPORTS.get(reportKey).catch(() => null)
         if (cachedObj) {
           const cached = await cachedObj.json<PublicScanReport>().catch(() => null)
-          if (cached) {
+          if (cached && cached.layers?.[0]?.output) {
             const ageMs = Date.now() - Date.parse(cached.scannedAt)
             const canUseCache = !body.refresh ? ageMs < CACHE_TTL_MS : ageMs < REFRESH_COOLDOWN_MS
             if (canUseCache) {
@@ -216,6 +219,14 @@ export default {
       })
     }
 
+    if (url.pathname === "/" || url.pathname === "/index.html") {
+      const base = await env.ASSETS.fetch(request)
+      return withHeaders(base, {
+        "content-security-policy": DOCUMENT_CSP,
+        "cache-control": "no-cache"
+      })
+    }
+
     if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) {
       const base = await env.ASSETS.fetch(new Request(new URL("/", url.origin), request))
       const html = (await base.text())
@@ -236,6 +247,7 @@ export default {
         status: base.status,
         headers: {
           ...SECURITY_HEADERS,
+          "content-security-policy": DOCUMENT_CSP,
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-cache"
         }

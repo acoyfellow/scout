@@ -45,6 +45,22 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
   const gradeBg = highCount === 0 ? "#f0fdf4" : "#fff4eb"
   const desc = `${report.host} scored ${report.grade} (${report.score}/100) on Scout: ${report.findings.length} finding(s), ${report.metrics.unusedJsKb}KB unused JS, ${report.metrics.idleMutationsPerSec} idle DOM mut/s.`
 
+  const layersRowsHtml = report.layers
+    .map((l) => {
+      const st = l.status ?? (l.findings === 0 ? "pass" : "fail")
+      const badgeCls = st === "pass" ? "st-pass" : st === "warn" ? "st-warn" : "st-fail"
+      const badgeText = st === "pass" ? "PASS" : st === "warn" ? "WARN" : "FAIL"
+      const ms = typeof l.durationMs === "number" ? `${l.durationMs}ms` : "-"
+      const out = l.output || (l.findings === 0 ? "0 findings" : `${l.findings} finding(s)`)
+      return `<tr>
+        <td class="l-id">${esc(l.id)}</td>
+        <td><span class="st ${badgeCls}">${badgeText}</span></td>
+        <td class="l-ms">${esc(ms)}</td>
+        <td class="l-out">${esc(out)}</td>
+      </tr>`
+    })
+    .join("")
+
   const findingsHtml =
     report.findings.length === 0
       ? `<div class="pass-card"><strong>PASS — 0 findings across all 8 passive Scout layers.</strong><p>No uncaught errors, mobile overflow, WCAG landmark/alt/label gaps, hidden agent prompt injection, or idle DOM storms detected.</p></div>`
@@ -127,6 +143,18 @@ h1{margin:0;font-size:26px;letter-spacing:-.03em;line-height:1.15;word-break:bre
 .fix{margin:8px 0 0;font-size:13px;color:#2f2a26;background:#faf7f2;padding:8px 10px;border-radius:8px}
 .pass-card{background:#f0fdf4;border:1px solid #bbf7d0;color:#14532d;border-radius:14px;padding:18px 20px}
 .pass-card p{margin:6px 0 0;font-size:13.5px}
+.layer-card{background:#fff;border:1px solid #e5ddd0;border-radius:14px;overflow:hidden}
+.layer-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.layer-tbl th{background:#faf7f2;text-align:left;padding:10px 14px;font:600 10.5px "Google Sans Mono",monospace;text-transform:uppercase;letter-spacing:.06em;color:#6e645b;border-bottom:1px solid #e5ddd0}
+.layer-tbl td{padding:10px 14px;border-bottom:1px solid #f2ece2;vertical-align:top}
+.layer-tbl tr:last-child td{border-bottom:0}
+.l-id{font:600 12px "Google Sans Mono",monospace;white-space:nowrap;color:#1a1614}
+.l-ms{font:400 12px "Google Sans Mono",monospace;white-space:nowrap;color:#6e645b}
+.l-out{font:400 12px "Google Sans Mono",monospace;color:#2f2a26}
+.st{display:inline-block;padding:2px 7px;border-radius:6px;font:600 10.5px "Google Sans Mono",monospace}
+.st-pass{background:#f0fdf4;color:#15803d}
+.st-warn{background:#fffbeb;color:#b45309}
+.st-fail{background:#fff4eb;color:#c2410c}
 .scan-form{display:flex;gap:8px;margin-top:28px;background:#fff;border:1px solid #e5ddd0;border-radius:14px;padding:10px}
 .scan-form input{flex:1;border:0;outline:0;font:400 13.5px "Google Sans Mono",monospace;padding:6px 10px;background:transparent;color:#1a1614}
 .badge-box{margin-top:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font:400 12px "Google Sans Mono",monospace;color:#575049}
@@ -178,7 +206,19 @@ h1{margin:0;font-size:26px;letter-spacing:-.03em;line-height:1.15;word-break:bre
       </div>
     </div>
 
-    <div class="section-title">Passive Read-Only Findings (${report.findings.length})</div>
+    <div class="section-title">Layer-by-Layer Output (${report.layers.length} Passive Layers)</div>
+    <div class="layer-card">
+      <table class="layer-tbl">
+        <thead>
+          <tr><th>Layer</th><th>Status</th><th>Time</th><th>Measured Output</th></tr>
+        </thead>
+        <tbody>
+          ${layersRowsHtml}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="section-title">Findings (${report.findings.length})</div>
     ${findingsHtml}
 
     <form class="scan-form" id="scan-form">
