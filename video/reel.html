@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>scout — 35mm nes horror</title>
+  <title>scout — brand v2 film</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500;1,700&family=VT323&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;1,9..40,400&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 1280px; height: 720px; overflow: hidden; background: #000; }
@@ -21,10 +21,12 @@
     const H = 720;
     const BAR = 82;
 
-    const BONE = "#f2ebe0";
-    const INK = "#110f0d";
-    const ORANGE = "#ea580c";
-    const BLOOD = "#c81e1e";
+    const VOID = "#141414";
+    const SURFACE = "#1e1e1e";
+    const EINK = "#fbfef9";
+    const GRAPHITE = "#858585";
+    const OUTLIER = "#e85d24";
+    const FONT = "'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif";
 
     const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
     const lerp = (a, b, t) => a + (b - a) * t;
@@ -44,58 +46,27 @@
 
     const imgs = {};
 
-    function drawSpacedText(text, x, y, tracking, font, color, halation = null) {
-      ctx.save();
-      ctx.font = font;
-      ctx.textBaseline = "middle";
-      const chars = [...text];
-      let total = 0;
-      const widths = chars.map((ch) => {
-        const w = ctx.measureText(ch).width;
-        total += w;
-        return w;
-      });
-      total += tracking * Math.max(0, chars.length - 1);
-      let cx = x - total / 2;
-      ctx.textAlign = "left";
-      if (halation) {
-        ctx.shadowColor = halation;
-        ctx.shadowBlur = 18;
-      }
-      ctx.fillStyle = color;
-      for (let i = 0; i < chars.length; i++) {
-        ctx.fillText(chars[i], cx, y);
-        cx += widths[i] + tracking;
-      }
-      ctx.restore();
-    }
-
-    function drawFilmGrain(t, amount = 0.12) {
+    function drawFilmGrain(t, amount = 0.08) {
       ctx.save();
       const frame = Math.floor(t * 24);
-      const step = 12;
+      const step = 14;
       for (let y = BAR; y < H - BAR; y += step) {
         for (let x = 0; x < W; x += step) {
           const v = hash(x * 0.17 + y * 0.63 + frame * 31.3);
-          if (v > 0.74) {
-            ctx.fillStyle = `rgba(255,248,236,${(v - 0.74) * amount * 1.5})`;
+          if (v > 0.76) {
+            ctx.fillStyle = `rgba(251,254,249,${(v - 0.76) * amount * 1.4})`;
             ctx.fillRect(x, y, 2, 2);
-          } else if (v < 0.22) {
-            ctx.fillStyle = `rgba(0,0,0,${(0.22 - v) * amount * 1.9})`;
+          } else if (v < 0.2) {
+            ctx.fillStyle = `rgba(0,0,0,${(0.2 - v) * amount * 1.8})`;
             ctx.fillRect(x, y, 2, 2);
           }
         }
       }
-      if (hash(frame * 13.7) > 0.86) {
-        const sx = hash(frame * 41.1) * W;
-        ctx.fillStyle = "rgba(255,255,255,0.09)";
-        ctx.fillRect(sx, BAR, 1, H - BAR * 2);
-      }
       ctx.restore();
     }
 
-    function drawVignette(strength = 0.68) {
-      const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.22, W / 2, H / 2, W * 0.64);
+    function drawVignette(strength = 0.58) {
+      const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.24, W / 2, H / 2, W * 0.64);
       g.addColorStop(0, "rgba(0,0,0,0)");
       g.addColorStop(1, `rgba(0,0,0,${strength})`);
       ctx.fillStyle = g;
@@ -103,20 +74,37 @@
     }
 
     function drawLetterbox() {
-      ctx.fillStyle = "#000";
+      ctx.fillStyle = "#000000";
       ctx.fillRect(0, 0, W, BAR);
       ctx.fillRect(0, H - BAR, W, BAR);
     }
 
-    function drawScanlines(alpha = 0.14) {
+    function drawScanlines(alpha = 0.1) {
       ctx.fillStyle = `rgba(0,0,0,${alpha})`;
       for (let y = BAR; y < H - BAR; y += 3) ctx.fillRect(0, y, W, 1);
     }
 
-    function drawOutlierGrid(cx, cy, size, slide) {
+    function drawPill(x, y, text, bg = "rgba(116,116,116,0.30)", color = EINK) {
+      ctx.save();
+      ctx.font = `400 14px ${FONT}`;
+      const tw = ctx.measureText(text).width;
+      const pw = tw + 28;
+      const ph = 30;
+      ctx.beginPath();
+      ctx.roundRect(x - pw / 2, y - ph / 2, pw, ph, 9999);
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, x, y + 0.5);
+      ctx.restore();
+    }
+
+    function drawOutlierGrid(cx, cy, size, slide, darkBg = true) {
       const gap = size * 0.1;
       const cell = (size - gap * 2) / 3;
-      const rad = cell * 0.22;
+      const rad = cell * 0.24;
       const sx = cx - size / 2;
       const sy = cy - size / 2;
       for (let r = 0; r < 3; r++) {
@@ -126,23 +114,23 @@
           const y = sy + r * (cell + gap) - (ne ? slide * cell * 0.55 : 0);
           ctx.beginPath();
           ctx.roundRect(x, y, cell, cell, rad);
-          ctx.fillStyle = ne ? ORANGE : INK;
+          ctx.fillStyle = ne ? OUTLIER : darkBg ? EINK : VOID;
           ctx.fill();
         }
       }
     }
 
-    function drawWaxCircle(cx, cy, rx, ry, progress, color = BLOOD) {
+    function drawMarkerRing(cx, cy, rx, ry, progress) {
       ctx.save();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 4.2;
+      ctx.strokeStyle = OUTLIER;
+      ctx.lineWidth = 3.5;
       ctx.lineCap = "round";
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 10;
+      ctx.shadowColor = "rgba(232,93,36,0.55)";
+      ctx.shadowBlur = 12;
       ctx.beginPath();
-      const end = Math.PI * 2.22 * clamp(progress);
-      for (let a = 0; a <= end; a += 0.11) {
-        const wob = 1 + Math.sin(a * 3.3) * 0.055 + Math.cos(a * 7.1) * 0.02;
+      const end = Math.PI * 2.16 * clamp(progress);
+      for (let a = 0; a <= end; a += 0.1) {
+        const wob = 1 + Math.sin(a * 3.1) * 0.035;
         const x = cx + Math.cos(a) * rx * wob;
         const y = cy + Math.sin(a) * ry * wob;
         if (a === 0) ctx.moveTo(x, y);
@@ -152,17 +140,14 @@
       ctx.restore();
     }
 
-    function drawFincherCaption(x, y, text, color = "#f8efe4", align = "left", size = 34) {
+    function drawCallout(x, y, text, align = "left") {
       ctx.save();
-      ctx.font = `italic 700 ${size}px 'Cormorant Garamond', Georgia, serif`;
+      ctx.font = `500 24px ${FONT}`;
       ctx.textAlign = align;
       ctx.textBaseline = "middle";
-      ctx.shadowColor = "rgba(0,0,0,0.95)";
-      ctx.shadowBlur = 16;
-      ctx.fillStyle = color;
-      ctx.fillText(text, x, y);
-      ctx.shadowColor = color === BLOOD ? "rgba(220,38,38,0.65)" : "rgba(234,88,12,0.5)";
-      ctx.shadowBlur = 12;
+      ctx.shadowColor = "rgba(0,0,0,0.92)";
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = EINK;
       ctx.fillText(text, x, y);
       ctx.restore();
     }
@@ -191,292 +176,227 @@
     }
 
     function sceneColdOpen(t) {
-      const weaveX = (hash(Math.floor(t * 24) * 3.1) - 0.5) * 1.4;
-      const weaveY = (hash(Math.floor(t * 24) * 7.3) - 0.5) * 1.4;
-
       if (t < 3.05) {
-        ctx.fillStyle = "#050505";
+        ctx.fillStyle = VOID;
         ctx.fillRect(0, 0, W, H);
-        ctx.save();
-        ctx.translate(weaveX, weaveY);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
 
         if (t < 1.55) {
-          const alpha = clamp((t - 0.15) / 0.5) * clamp((1.55 - t) / 0.25);
-          ctx.globalAlpha = alpha;
-          drawSpacedText(
-            "ALL 14 TESTS PASS.",
-            W / 2,
-            H / 2,
-            9,
-            "500 32px 'Cormorant Garamond', Georgia, serif",
-            "#ece6dc",
-            "rgba(234,88,12,0.35)"
-          );
+          const a = clamp((t - 0.15) / 0.45) * clamp((1.55 - t) / 0.25);
+          ctx.globalAlpha = a;
+          ctx.font = `400 44px ${FONT}`;
+          ctx.fillStyle = EINK;
+          ctx.fillText("All 14 tests pass.", W / 2, H / 2);
+          ctx.globalAlpha = 1;
         } else {
-          const alpha = clamp((t - 1.62) / 0.35) * clamp((3.04 - t) / 0.15);
-          ctx.globalAlpha = alpha;
-          ctx.font = "italic 500 46px 'Cormorant Garamond', Georgia, serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.shadowColor = "rgba(255,235,215,0.4)";
-          ctx.shadowBlur = 18;
-          ctx.fillStyle = "#f2ebe0";
+          const a = clamp((t - 1.62) / 0.35) * clamp((3.04 - t) / 0.12);
+          ctx.globalAlpha = a;
+          ctx.font = `400 44px ${FONT}`;
+          ctx.fillStyle = EINK;
           ctx.fillText("Ready to ship.", W / 2, H / 2);
+          ctx.globalAlpha = 1;
         }
-        ctx.restore();
-        drawVignette(0.75);
-        drawFilmGrain(t, 0.14);
+        drawVignette(0.6);
+        drawFilmGrain(t, 0.08);
         drawLetterbox();
         return;
       }
 
       if (t < 3.12) {
-        ctx.fillStyle = "#f2ebe0";
+        ctx.fillStyle = EINK;
         ctx.fillRect(0, 0, W, H);
         drawLetterbox();
         return;
       }
       if (t < 3.18) {
-        ctx.fillStyle = "#000";
+        ctx.fillStyle = "#000000";
         ctx.fillRect(0, 0, W, H);
         drawLetterbox();
         return;
       }
 
-      const slam = Math.exp(-(t - 3.18) * 10);
+      const slam = Math.exp(-(t - 3.18) * 11);
       ctx.save();
-      ctx.translate((hash(t * 97) - 0.5) * slam * 22, (hash(t * 131) - 0.5) * slam * 16);
-      ctx.fillStyle = BONE;
-      ctx.fillRect(-30, -30, W + 60, H + 60);
+      ctx.translate((hash(t * 97) - 0.5) * slam * 18, (hash(t * 131) - 0.5) * slam * 12);
+      ctx.fillStyle = EINK;
+      ctx.fillRect(-20, -20, W + 40, H + 40);
 
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.font = "400 285px 'Anton', Impact, sans-serif";
-      ctx.fillStyle = INK;
-      ctx.fillText("LIAR.", W / 2, H / 2 - 12);
+      ctx.font = `500 132px ${FONT}`;
+      ctx.fillStyle = VOID;
+      ctx.fillText("It never opened", W / 2, H / 2 - 48);
+      ctx.fillText("the page.", W / 2, H / 2 + 78);
 
       if (t >= 3.65) {
-        drawSpacedText(
-          "IT NEVER OPENED THE PAGE.",
-          W / 2,
-          H / 2 + 158,
-          7,
-          "700 21px 'Cormorant Garamond', Georgia, serif",
-          BLOOD,
-          "rgba(200,30,30,0.28)"
-        );
+        drawPill(W / 2, BAR + 48, "1 false positive", OUTLIER, EINK);
       }
       ctx.restore();
-      drawFilmGrain(t, 0.13);
+      drawFilmGrain(t, 0.07);
       drawLetterbox();
     }
 
     function sceneAutopsy(t) {
       const local = t - 4.4;
       const shock = [5.2, 6.8, 8.4, 9.8].reduce((m, at) => Math.max(m, t >= at ? Math.exp(-(t - at) * 14) : 0), 0);
-      const jx = (hash(t * 213) - 0.5) * shock * 16;
-      const jy = (hash(t * 317) - 0.5) * shock * 16;
+      const jx = (hash(t * 213) - 0.5) * shock * 14;
+      const jy = (hash(t * 317) - 0.5) * shock * 14;
 
       ctx.save();
       ctx.translate(jx, jy);
-      ctx.fillStyle = "#080909";
+      ctx.fillStyle = VOID;
       ctx.fillRect(-20, -20, W + 40, H + 40);
 
-      const zoom = 1.07 + local * 0.06;
-      const panX = lerp(0, -42, clamp(local / 6.6));
-      const panY = lerp(16, -38, clamp(local / 6.6));
+      const zoom = 1.04 + local * 0.045;
+      const panX = lerp(0, -28, clamp(local / 6.6));
+      const panY = lerp(52, 82, clamp(local / 6.6));
 
       ctx.save();
-      ctx.filter = "contrast(1.22) saturate(0.32) sepia(0.18) hue-rotate(128deg) brightness(0.84)";
-      const rect = drawCover(imgs.acme, 0, 0, W, H, zoom, panX, panY);
+      ctx.filter = "contrast(1.06) brightness(0.82)";
+      const rect = drawCover(imgs.acme, 0, BAR, W, H - BAR * 2, zoom, panX, panY);
       ctx.restore();
 
-      ctx.fillStyle = "rgba(6, 10, 10, 0.34)";
-      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "rgba(20, 20, 20, 0.34)";
+      ctx.fillRect(0, BAR, W, H - BAR * 2);
 
       const ix = (nx) => rect.dx + nx * rect.dw;
       const iy = (ny) => rect.dy + ny * rect.dh;
       const is = rect.dw / 1280;
 
       if (t >= 5.2) {
-        const cx = ix(0.285), cy = iy(0.618);
-        drawWaxCircle(cx, cy, 84 * is, 32 * is, (t - 5.2) / 0.22, BLOOD);
-        drawFincherCaption(cx + 96 * is, cy - 30 * is, "wire charged $99.", "#ffedd5", "left", 34);
+        const cx = ix(0.245), cy = iy(0.605);
+        drawMarkerRing(cx, cy, 80 * is, 28 * is, (t - 5.2) / 0.22);
+        drawCallout(cx + 92 * is, cy - 20 * is, "wire charged $99", "left");
       }
       if (t >= 6.8) {
-        const cx = ix(0.27), cy = iy(0.315);
-        drawWaxCircle(cx, cy, 125 * is, 24 * is, (t - 6.8) / 0.22, ORANGE);
-        drawFincherCaption(cx + 136 * is, cy, "360 mutations / sec — idle.", "#fed7aa", "left", 32);
+        const cx = ix(0.355), cy = iy(0.285);
+        drawMarkerRing(cx, cy, 74 * is, 20 * is, (t - 6.8) / 0.22);
+        drawCallout(cx + 88 * is, cy, "360 mutations / sec idle", "left");
       }
       if (t >= 8.4) {
-        const cx = ix(0.715), cy = iy(0.612);
-        drawWaxCircle(cx, cy, 88 * is, 30 * is, (t - 8.4) / 0.22, BLOOD);
-        drawFincherCaption(cx - 10 * is, cy - 52 * is, "fired twice.", "#fecaca", "center", 36);
+        const cx = ix(0.732), cy = iy(0.61);
+        drawMarkerRing(cx, cy, 86 * is, 26 * is, (t - 8.4) / 0.22);
+        drawCallout(cx, cy - 46 * is, "fired twice", "center");
       }
       if (t >= 9.8) {
-        drawSpacedText(
-          "CHECKOUT.TLA  ·  DIVERGED AT STEP 2",
-          W / 2,
-          H - BAR - 84,
-          5,
-          "400 22px 'VT323', monospace",
-          "#f87171",
-          "rgba(220,38,38,0.65)"
-        );
+        drawPill(W / 2, H - BAR - 92, "Checkout.tla diverged at step 2", OUTLIER, EINK);
       }
 
       const rate = Math.round(12 + Math.pow(clamp(local / 5.5), 2.2) * 348);
-      const oscBase = H - BAR - 44;
+      const oscBase = H - BAR - 40;
       ctx.beginPath();
       for (let x = 0; x < W; x += 4) {
         const freq = 0.018 + clamp(local / 6.5) * 0.24;
-        const amp = 4 + clamp(local / 5.5) * 32;
-        const spike = hash(x + Math.floor(t * 30) * 13) > 0.93 ? (hash(x * 3 + t) - 0.5) * amp * 2.2 : 0;
+        const amp = 4 + clamp(local / 5.5) * 28;
+        const spike = hash(x + Math.floor(t * 30) * 13) > 0.93 ? (hash(x * 3 + t) - 0.5) * amp * 2.1 : 0;
         const y = oscBase + Math.sin(x * freq + t * 40) * amp * 0.5 + spike;
         if (x === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = rate > 220 ? "#ef4444" : ORANGE;
+      ctx.strokeStyle = OUTLIER;
       ctx.lineWidth = 2;
-      ctx.shadowColor = rate > 220 ? "#ef4444" : ORANGE;
-      ctx.shadowBlur = 10;
       ctx.stroke();
-      ctx.shadowBlur = 0;
 
-      ctx.font = "400 24px 'VT323', monospace";
-      ctx.fillStyle = rate > 220 ? "#fca5a5" : "#fdba74";
+      ctx.font = `500 18px ${FONT}`;
+      ctx.fillStyle = OUTLIER;
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
-      ctx.fillText(`${rate} / SEC`, W - 36, oscBase - 24);
+      ctx.fillText(`${rate} mutations / sec`, W - 36, oscBase - 24);
 
-      drawVignette(0.72);
-      drawScanlines(0.11);
-      drawFilmGrain(t, 0.14);
+      drawVignette(0.6);
+      drawScanlines(0.08);
+      drawFilmGrain(t, 0.09);
       ctx.restore();
       drawLetterbox();
     }
 
     function sceneIntertitles(t) {
-      const weaveX = (hash(Math.floor(t * 24) * 5.7) - 0.5) * 1.8;
-      const weaveY = (hash(Math.floor(t * 24) * 9.1) - 0.5) * 1.8;
-
       if (t < 12.25) {
-        ctx.fillStyle = BONE;
+        ctx.fillStyle = EINK;
         ctx.fillRect(0, 0, W, H);
-        ctx.save();
-        ctx.translate(weaveX, weaveY);
+        drawPill(W / 2, BAR + 54, "Self-audit · Run 01", "rgba(20,20,20,0.08)", VOID);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.font = "400 132px 'Anton', Impact, sans-serif";
-        ctx.fillStyle = INK;
-        ctx.fillText("SO WE POINTED IT", W / 2, H / 2 - 58);
-        ctx.fillText("AT OURSELVES.", W / 2, H / 2 + 78);
-        ctx.restore();
-        drawFilmGrain(t, 0.12);
+        ctx.font = `400 72px ${FONT}`;
+        ctx.fillStyle = VOID;
+        ctx.fillText("So we scanned ourselves.", W / 2, H / 2 + 6);
+        drawFilmGrain(t, 0.06);
         drawLetterbox();
         return;
       }
 
       if (t < 14.55) {
-        ctx.fillStyle = BONE;
+        ctx.fillStyle = EINK;
         ctx.fillRect(0, 0, W, H);
-        ctx.save();
-        ctx.translate(weaveX, weaveY);
+        drawPill(W / 2, BAR + 54, "scout.customer0.dev", "rgba(20,20,20,0.08)", VOID);
+
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-
-        drawSpacedText(
-          "SCOUT.CUSTOMER0.DEV",
-          W / 2,
-          BAR + 56,
-          7,
-          "700 18px 'Cormorant Garamond', Georgia, serif",
-          "#575049"
-        );
-
-        ctx.font = "400 290px 'Anton', Impact, sans-serif";
-        ctx.fillStyle = BLOOD;
-        ctx.fillText("B", W / 2 - 190, H / 2 + 8);
+        ctx.font = `500 220px ${FONT}`;
+        ctx.fillStyle = OUTLIER;
+        ctx.fillText("B", W / 2 - 220, H / 2 + 12);
 
         ctx.textAlign = "left";
-        ctx.font = "italic 700 44px 'Cormorant Garamond', Georgia, serif";
-        ctx.fillStyle = INK;
-        ctx.fillText("81 / 100.", W / 2 - 48, H / 2 - 56);
+        ctx.font = `500 38px ${FONT}`;
+        ctx.fillStyle = VOID;
+        ctx.fillText("81 / 100", W / 2 - 80, H / 2 - 48);
 
-        ctx.font = "500 32px 'Cormorant Garamond', Georgia, serif";
-        ctx.fillStyle = "#3f3a36";
-        ctx.fillText("360 idle DOM mutations/sec.", W / 2 - 48, H / 2 + 8);
+        ctx.font = `400 24px ${FONT}`;
+        ctx.fillStyle = "#525252";
+        ctx.fillText("360 idle DOM mutations / sec", W / 2 - 80, H / 2 + 8);
         if (t > 13.15) {
-          ctx.fillText("No Content-Security-Policy.", W / 2 - 48, H / 2 + 56);
+          ctx.fillText("No Content-Security-Policy", W / 2 - 80, H / 2 + 48);
         }
-        ctx.restore();
-        drawFilmGrain(t, 0.13);
+        drawFilmGrain(t, 0.06);
         drawLetterbox();
         return;
       }
 
       const tilt = t - 14.55;
-      const shake = tilt < 0.45 ? (1 - tilt / 0.45) * 24 : 0;
+      const shake = tilt < 0.42 ? (1 - tilt / 0.42) * 20 : 0;
 
       ctx.save();
-      ctx.translate((hash(t * 211) - 0.5) * shake + weaveX, (hash(t * 251) - 0.5) * shake + weaveY);
-      ctx.fillStyle = "#080706";
+      ctx.translate((hash(t * 211) - 0.5) * shake, (hash(t * 251) - 0.5) * shake);
+      ctx.fillStyle = VOID;
       ctx.fillRect(-30, -30, W + 60, H + 60);
 
       if (t < 16.05) {
+        drawPill(W / 2, BAR + 54, "Self-audit · Run 02", "rgba(116,116,116,0.30)", EINK);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.font = "italic 500 54px 'Cormorant Garamond', Georgia, serif";
-        ctx.fillStyle = "#d6d3d1";
-        ctx.fillText("We added a strict CSP.", W / 2, H / 2 - 34);
+        ctx.font = `400 56px ${FONT}`;
+        ctx.fillStyle = EINK;
+        ctx.fillText("We added a strict CSP.", W / 2, H / 2 - 22);
         if (t > 15.25) {
-          drawSpacedText(
-            "RE-SCANNED.",
-            W / 2,
-            H / 2 + 46,
-            10,
-            "400 28px 'VT323', monospace",
-            ORANGE,
-            "rgba(234,88,12,0.55)"
-          );
+          ctx.font = `400 24px ${FONT}`;
+          ctx.fillStyle = GRAPHITE;
+          ctx.fillText("Re-scanned.", W / 2, H / 2 + 46);
         }
       } else {
+        drawPill(W / 2, BAR + 54, "Grade A · 92 / 100 · ui:matrix", OUTLIER, EINK);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.font = "400 92px 'Anton', Impact, sans-serif";
-        ctx.fillStyle = "#f2ebe0";
-        ctx.shadowColor = "rgba(234,88,12,0.45)";
-        ctx.shadowBlur = 20;
-        ctx.fillText("CLOUDFLARE ANALYTICS", W / 2, H / 2 - 58);
-        ctx.fillStyle = ORANGE;
-        ctx.fillText("TRIPPED OUR OWN CSP.", W / 2, H / 2 + 52);
-        ctx.shadowBlur = 0;
-
-        drawSpacedText(
-          "GRADE A  ·  92 / 100  ·  CAUGHT BY UI:MATRIX",
-          W / 2,
-          H - BAR - 48,
-          6,
-          "400 22px 'VT323', monospace",
-          "#a8a29e"
-        );
+        ctx.font = `400 66px ${FONT}`;
+        ctx.fillStyle = EINK;
+        ctx.fillText("Cloudflare Analytics", W / 2, H / 2 - 36);
+        ctx.fillStyle = OUTLIER;
+        ctx.fillText("tripped our own CSP.", W / 2, H / 2 + 44);
       }
 
-      if (tilt < 0.35) {
-        ctx.fillStyle = `rgba(234,88,12,${(1 - tilt / 0.35) * 0.4})`;
+      if (tilt < 0.3) {
+        ctx.fillStyle = `rgba(232,93,36,${(1 - tilt / 0.3) * 0.32})`;
         ctx.fillRect(0, BAR, W, H - BAR * 2);
       }
-
       ctx.restore();
-      drawScanlines(0.14);
-      drawVignette(0.72);
-      drawFilmGrain(t, 0.16);
+      drawVignette(0.55);
+      drawFilmGrain(t, 0.09);
       drawLetterbox();
     }
 
     function sceneCctv(t) {
       const local = t - 18.0;
-      ctx.fillStyle = "#040404";
+      ctx.fillStyle = "#000000";
       ctx.fillRect(0, 0, W, H);
 
       const zoomP = clamp((t - 20.5) / 2.5);
@@ -492,15 +412,15 @@
       ctx.translate(-W * 0.83, -(BAR + (H - BAR * 2) * 0.17));
 
       const cams = [
-        { img: imgs.reportCoey, ch: "CH 01 // COEY.DEV", tag: "97" },
-        { img: imgs.reportLinear, ch: "CH 02 // LINEAR.APP", tag: "100" },
-        { img: imgs.acme, ch: "CH 03 // OUTLIER", tag: "FAULT", outlier: true },
-        { img: imgs.home, ch: "CH 04 // 8 LAYERS", tag: "PASS" },
-        { img: imgs.reportLayers, ch: "CH 05 // RECEIPT", tag: "LIVE" },
-        { img: imgs.reportSelf, ch: "CH 06 // R2 CACHE", tag: "HIT" },
-        { img: imgs.reportCoey, ch: "CH 07 // +24H CLOCK", tag: "DST" },
-        { img: imgs.reportLinear, ch: "CH 08 // MULTI-TAB", tag: "IDB" },
-        { img: imgs.home, ch: "CH 09 // CHECKOUT.TLA", tag: "194 ST" }
+        { img: imgs.reportCoey, ch: "coey.dev", tag: "97" },
+        { img: imgs.reportLinear, ch: "linear.app", tag: "100" },
+        { img: imgs.acme, ch: "outlier", tag: "fault", outlier: true },
+        { img: imgs.home, ch: "scout.customer0.dev", tag: "8 layers" },
+        { img: imgs.reportLayers, ch: "measured output", tag: "pass" },
+        { img: imgs.reportSelf, ch: "r2 cache", tag: "hit" },
+        { img: imgs.reportCoey, ch: "dst:clock", tag: "+24h" },
+        { img: imgs.reportLinear, ch: "sync:tabs", tag: "ok" },
+        { img: imgs.home, ch: "Checkout.tla", tag: "194 states" }
       ];
 
       const innerH = H - BAR * 2;
@@ -516,72 +436,63 @@
 
         ctx.save();
         ctx.filter = cam.outlier
-          ? "contrast(1.45) saturate(1.4) brightness(0.72)"
-          : "grayscale(1) contrast(1.35) brightness(0.68)";
-        drawCover(cam.img, x + 2, y + 2, cw - 4, ch - 4, 1.08 + Math.sin(local * 3 + i) * 0.03, 0, 0);
+          ? "contrast(1.25) brightness(0.68)"
+          : "grayscale(1) contrast(1.25) brightness(0.62)";
+        drawCover(cam.img, x + 2, y + 2, cw - 4, ch - 4, 1.06 + Math.sin(local * 3 + i) * 0.025, 0, 0);
         ctx.restore();
 
         if (cam.outlier) {
-          ctx.fillStyle = "rgba(234, 88, 12, 0.44)";
+          ctx.fillStyle = "rgba(232, 93, 36, 0.48)";
           ctx.fillRect(x + 2, y + 2, cw - 4, ch - 4);
-          ctx.strokeStyle = ORANGE;
-          ctx.lineWidth = 4;
+          ctx.strokeStyle = OUTLIER;
+          ctx.lineWidth = 3;
           ctx.strokeRect(x + 3, y + 3, cw - 6, ch - 6);
 
-          const msgs = ["500 TIMELINES", "576 MS", "20 -> 2 STEPS", "OUTLIER LOCKED"];
+          const msgs = ["500 timelines", "576 ms", "20 → 2 steps", "outlier locked"];
           const msg = msgs[Math.floor(local * 4.5) % msgs.length];
-          ctx.font = "400 54px 'Anton', Impact, sans-serif";
-          ctx.fillStyle = "#fff";
+          ctx.font = `500 38px ${FONT}`;
+          ctx.fillStyle = EINK;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.shadowColor = "rgba(0,0,0,0.9)";
-          ctx.shadowBlur = 12;
-          ctx.fillText(msg, x + cw / 2, y + ch / 2 + 8);
-          ctx.shadowBlur = 0;
+          ctx.fillText(msg, x + cw / 2, y + ch / 2 + 6);
         } else {
-          ctx.strokeStyle = "#1f1f1f";
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = "rgba(251,254,249,0.12)";
+          ctx.lineWidth = 1;
           ctx.strokeRect(x + 1, y + 1, cw - 2, ch - 2);
         }
 
-        ctx.font = "400 18px 'VT323', monospace";
-        ctx.fillStyle = cam.outlier ? "#fff" : "#d4d4d4";
+        ctx.font = `500 13px ${FONT}`;
+        ctx.fillStyle = cam.outlier ? EINK : GRAPHITE;
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        ctx.fillText(cam.ch, x + 12, y + 8);
+        ctx.fillText(cam.ch, x + 14, y + 12);
         ctx.textAlign = "right";
-        ctx.fillStyle = cam.outlier ? "#fff" : "#86efac";
-        ctx.fillText(cam.tag, x + cw - 12, y + 8);
+        ctx.fillStyle = EINK;
+        ctx.fillText(cam.tag, x + cw - 14, y + 12);
       }
       ctx.restore();
 
-      if (Math.sin(t * 47) > 0.72) {
-        const ty = BAR + hash(t * 99) * (H - BAR * 2);
-        ctx.fillStyle = "rgba(255,255,255,0.2)";
-        ctx.fillRect(0, ty, W, 5);
-      }
-
-      ctx.font = "400 22px 'VT323', monospace";
-      ctx.fillStyle = "#ef4444";
+      ctx.font = `500 14px ${FONT}`;
+      ctx.fillStyle = OUTLIER;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(`● REC  00:00:${String(Math.floor(t)).padStart(2, "0")}:${String(Math.floor((t % 1) * 30)).padStart(2, "0")}`, 28, H - BAR - 22);
+      ctx.fillText(`● 00:00:${String(Math.floor(t)).padStart(2, "0")}:${String(Math.floor((t % 1) * 30)).padStart(2, "0")}`, 28, H - BAR - 22);
 
-      drawScanlines(0.22);
-      drawVignette(0.75);
-      drawFilmGrain(t, 0.18);
+      drawScanlines(0.14);
+      drawVignette(0.65);
+      drawFilmGrain(t, 0.12);
       drawLetterbox();
     }
 
     function sceneSilence(t) {
-      ctx.fillStyle = "#000";
+      ctx.fillStyle = "#000000";
       ctx.fillRect(0, 0, W, H);
       if (t >= 24.18) {
-        const alpha = clamp((t - 24.18) / 0.35);
+        const a = clamp((t - 24.18) / 0.35);
         ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.font = "italic 500 44px 'Cormorant Garamond', Georgia, serif";
-        ctx.fillStyle = "#ece6dc";
+        ctx.globalAlpha = a;
+        ctx.font = `400 36px ${FONT}`;
+        ctx.fillStyle = EINK;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("Fixed all three.", W / 2, H / 2);
@@ -593,56 +504,41 @@
     function sceneReceiptAndEnd(t) {
       if (t < 26.95) {
         const local = t - 25.25;
-        ctx.fillStyle = BONE;
+        ctx.fillStyle = VOID;
         ctx.fillRect(0, 0, W, H);
         const img = local < 0.88 ? imgs.reportSelf : imgs.reportLayers;
-        const zoom = 1.04 + local * 0.04;
-        ctx.save();
-        ctx.filter = "contrast(1.04) saturate(0.92)";
+        const zoom = 1.03 + local * 0.035;
         drawCover(img, 0, BAR, W, H - BAR * 2, zoom, 0, local < 0.88 ? 22 : -18);
-        ctx.restore();
 
-        if (local < 0.12) {
-          ctx.fillStyle = `rgba(255,255,255,${1 - local / 0.12})`;
+        if (local < 0.1) {
+          ctx.fillStyle = `rgba(251,254,249,${1 - local / 0.1})`;
           ctx.fillRect(0, BAR, W, H - BAR * 2);
         }
         drawVignette(0.35);
-        drawFilmGrain(t, 0.08);
+        drawFilmGrain(t, 0.06);
         drawLetterbox();
         return;
       }
 
       const local = t - 26.95;
-      ctx.fillStyle = BONE;
+      ctx.fillStyle = VOID;
       ctx.fillRect(0, 0, W, H);
 
-      drawOutlierGrid(W / 2, 232, 96, easeOut(local / 0.95));
+      drawOutlierGrid(W / 2, 224, 96, easeOut(local / 0.95), true);
 
-      drawSpacedText(
-        "SCOUT",
-        W / 2,
-        344,
-        18,
-        "700 54px 'Cormorant Garamond', Georgia, serif",
-        INK
-      );
-
-      ctx.font = "italic 500 28px 'Cormorant Garamond', Georgia, serif";
-      ctx.fillStyle = "#575049";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("Paste any URL. Read the receipt.", W / 2, 412);
+      ctx.font = `400 54px ${FONT}`;
+      ctx.fillStyle = EINK;
+      ctx.fillText("scout", W / 2, 336);
 
-      drawSpacedText(
-        "SCOUT.CUSTOMER0.DEV",
-        W / 2,
-        486,
-        5,
-        "400 30px 'VT323', monospace",
-        ORANGE
-      );
+      ctx.font = `400 22px ${FONT}`;
+      ctx.fillStyle = GRAPHITE;
+      ctx.fillText("Paste any URL. Read the receipt.", W / 2, 396);
 
-      drawFilmGrain(t, 0.09);
+      drawPill(W / 2, 468, "scout.customer0.dev", EINK, VOID);
+
+      drawFilmGrain(t, 0.07);
       drawLetterbox();
     }
 
