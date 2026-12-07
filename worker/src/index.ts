@@ -41,15 +41,15 @@ export default {
       const html = (await base.text())
         .replace(/<title>[^<]*<\/title>/, "<title>Docs (19 layers) — scout 4-plane verification engine</title>")
         .replace(
-          /<link rel="canonical" href="[^"]*" \/>/,
+          /<link rel="canonical" href="[^"]*"\s*\/?>/,
           '<link rel="canonical" href="https://scout.customer0.dev/docs" />'
         )
         .replace(
-          /<meta property="og:url" content="[^"]*" \/>/,
+          /<meta property="og:url" content="[^"]*"\s*\/?>/,
           '<meta property="og:url" content="https://scout.customer0.dev/docs" />'
         )
         .replace(
-          /<meta property="og:title" content="[^"]*" \/>/,
+          /<meta property="og:title" content="[^"]*"\s*\/?>/,
           '<meta property="og:title" content="scout Docs — All 19 Verification Layers &amp; 4 Planes" />'
         )
       return new Response(html, {
