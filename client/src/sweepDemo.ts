@@ -126,7 +126,7 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
 
       if (enabled.has("mem:idle")) {
         dispatchBridgeMessage(
-          ScoutMessage.LiveActivity({ banner: "mem:idle — sampling 350ms true-idle DOM mutations..." })
+          ScoutMessage.LiveActivity({ control: "pulse", banner: "mem:idle — sampling 350ms true-idle DOM mutations..." })
         )
         const t0 = performance.now()
         const foundBefore = findings.length
@@ -153,7 +153,7 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
 
       if (enabled.has("spec:everystate")) {
         dispatchBridgeMessage(
-          ScoutMessage.LiveActivity({ banner: "spec:everystate — checking WASM Checkout.tla model & live trace..." })
+          ScoutMessage.LiveActivity({ control: "coupon", banner: "spec:everystate — checking WASM Checkout.tla model & live trace..." })
         )
         const t0 = performance.now()
         const foundBefore = findings.length
@@ -195,12 +195,36 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
 
       if (enabled.has("core:invariants")) {
         dispatchBridgeMessage(
-          ScoutMessage.LiveActivity({ banner: "core:invariants — fuzzing state machine, races & fault injection..." })
+          ScoutMessage.LiveActivity({ control: "submit", banner: "core:invariants — fuzzing state machine, races & fault injection..." })
         )
         const t0 = performance.now()
         const foundBefore = findings.length
         const hunter = await import("../../packages/scout/src/hunter")
-        const hunt = await hunter.runCoverageHunt(handle.callTool, { steps: hunter.defaultHuntPlan() })
+        const hunt = await hunter.runCoverageHunt(handle.callTool, {
+          steps: hunter.defaultHuntPlan(),
+          onProgress: (p) => {
+            const last = p.edges[p.edges.length - 1]
+            const ctrl = last
+              ? last.isFault
+                ? "filter"
+                : last.label.startsWith("apply_coupon")
+                  ? "coupon"
+                  : last.label.startsWith("set_billing")
+                    ? "billing"
+                    : last.label.startsWith("submit_checkout")
+                      ? "submit"
+                      : last.label.includes("filter")
+                        ? "filter"
+                        : null
+              : null
+            dispatchBridgeMessage(
+              ScoutMessage.LiveActivity({
+                control: ctrl,
+                banner: last ? `core:invariants — ${last.label}` : "core:invariants — fuzzing checkout..."
+              })
+            )
+          }
+        })
         statesExplored = hunt.uniqueStates
         stepsExecuted = hunt.stepsExecuted
         for (const f of hunt.findings) {
@@ -229,7 +253,7 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
 
       if (enabled.has("perf:waterfall")) {
         dispatchBridgeMessage(
-          ScoutMessage.LiveActivity({ banner: "perf:waterfall — measuring /api/catalog boot waterfall..." })
+          ScoutMessage.LiveActivity({ control: "filter", banner: "perf:waterfall — measuring /api/catalog boot waterfall..." })
         )
         const t0 = performance.now()
         const foundBefore = findings.length
@@ -264,7 +288,7 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
 
       if (enabled.has("perf:inp")) {
         dispatchBridgeMessage(
-          ScoutMessage.LiveActivity({ banner: "perf:inp — measuring click-to-paint latency..." })
+          ScoutMessage.LiveActivity({ control: "filter", banner: "perf:inp — measuring click-to-paint latency..." })
         )
         const t0 = performance.now()
         const foundBefore = findings.length
@@ -319,7 +343,7 @@ export class RunSweepCmd extends Command.Service<RunSweepCmd>()("scout/RunSweep"
       }
 
       findings.sort((a, b) => b.impactScore - a.impactScore)
-      dispatchBridgeMessage(ScoutMessage.LiveActivity({ banner: null }))
+      dispatchBridgeMessage(ScoutMessage.LiveActivity({ control: null, banner: null }))
 
       return ScoutMessage.SweepFinished({
         durationMs: Math.round(performance.now() - sweepStart),

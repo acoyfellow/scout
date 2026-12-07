@@ -77,6 +77,7 @@ export const ScoutModel = Schema.Struct({
   bugSerialWaterfall: Schema.Boolean,
   bugMainThreadStall: Schema.Boolean,
   bugIdleDomStorm: Schema.Boolean,
+  activeControl: Schema.NullOr(Schema.String),
   liveBanner: Schema.NullOr(Schema.String),
   wireLogs: Schema.Array(WireLogSchema),
   wireCallCount: Schema.Number,
@@ -144,6 +145,7 @@ export const initialModel = (): ScoutModelType => {
     bugSerialWaterfall: !clean,
     bugMainThreadStall: !clean,
     bugIdleDomStorm: !clean,
+    activeControl: null,
     liveBanner: null,
     wireLogs: [],
     wireCallCount: 0,
@@ -210,7 +212,7 @@ export const ScoutMessage = UiSchema.TaggedEnum({
     stepsExecuted: Schema.Number,
     wasmStates: Schema.Number
   },
-  LiveActivity: { banner: Schema.NullOr(Schema.String) },
+  LiveActivity: { control: Schema.NullOr(Schema.String), banner: Schema.NullOr(Schema.String) },
   LoggedWireCall: {
     id: Schema.Number,
     tool: Schema.String,

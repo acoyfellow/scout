@@ -100,6 +100,11 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
   const bugCount = model.sweepFindings.filter((f) => f.kind === "bug").length
   const perfCount = model.sweepFindings.filter((f) => f.kind === "perf").length
   const hasRun = model.sweepDurationMs !== null
+  const hasDrift = model.uiTotalCents !== model.payloadChargeCents
+  const hasStaleRace = model.selectedTag !== model.renderedTag
+  const hasDoubleOrder = model.submittedOrderCount > 1
+  const ringFor = (ctrl: string) =>
+    model.activeControl === ctrl ? " ring-2 ring-[#ea580c] ring-offset-2 ring-offset-[#faf7f2]" : ""
 
   return h.section
     .attr("id", "demo")
@@ -107,42 +112,25 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
     .children(
       h.div
         .attr("id", "preview-pane")
-        .class("flex flex-wrap items-center justify-between gap-3 border-b border-[#efe8dc] bg-[#fcfaf7] px-5 py-4")
+        .class("flex flex-wrap items-center justify-between gap-3 border-b border-[#efe8dc] bg-[#fcfaf7] px-5 py-3.5")
         .children(
-          h.div.class("min-w-0 space-y-1").children(
-            h.div.class("flex items-center gap-2 font-mono text-xs text-[#1a1614]").children(
-              h.span
-                .attr("id", "preview-pulse")
-                .class(
-                  `inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
-                    activeBugs === 0 ? "bg-[#16a34a]" : model.isRunningSweep ? "animate-pulse bg-[#ea580c]" : "bg-[#ea580c]"
-                  }`
-                )
-                .children(),
-              h.span.class("truncate font-semibold").children("pr-42.acme-checkout.pages.dev"),
-              h.span
-                .class(
-                  `rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                    activeBugs === 0 ? "bg-[#f0fdf4] text-[#166534]" : "bg-[#fff7ed] text-[#c2410c]"
-                  }`
-                )
-                .children(activeBugs === 0 ? "clean" : `${activeBugs} bugs planted`)
-            ),
-            h.div.class("flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#78716c]").children(
-              h.span.children(`UI ${formatDollars(model.uiTotalCents)}`),
-              h.span.class("text-[#d6cdc0]").children("·"),
-              h.span
-                .class(model.uiTotalCents !== model.payloadChargeCents ? "font-semibold text-[#c2410c]" : "")
-                .children(`payload ${formatDollars(model.payloadChargeCents)}`),
-              h.span.class("text-[#d6cdc0]").children("·"),
-              h.span.children(`orders ${model.submittedOrderCount}`),
-              hasRun ? h.span.class("text-[#d6cdc0]").children("·") : h.span.class("hidden").children(),
-              hasRun
-                ? h.span.class("text-[#1a1614]").children(
-                    `${model.sweepStatesExplored} states · ${model.sweepWasmStates} TLA+ · ${model.sweepDurationMs}ms`
-                  )
-                : h.span.class("hidden").children()
-            )
+          h.div.class("flex min-w-0 items-center gap-2 font-mono text-xs text-[#1a1614]").children(
+            h.span
+              .attr("id", "preview-pulse")
+              .class(
+                `inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
+                  activeBugs === 0 ? "bg-[#16a34a]" : model.isRunningSweep ? "animate-pulse bg-[#ea580c]" : "bg-[#ea580c]"
+                }${ringFor("pulse")}`
+              )
+              .children(),
+            h.span.class("truncate font-semibold").children("pr-42.acme-checkout.pages.dev"),
+            h.span
+              .class(
+                `rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                  activeBugs === 0 ? "bg-[#f0fdf4] text-[#166534]" : "bg-[#fff7ed] text-[#c2410c]"
+                }`
+              )
+              .children(activeBugs === 0 ? "clean" : `${activeBugs} bugs planted`)
           ),
           h.div.class("flex items-center gap-2").children(
             h.button
@@ -150,7 +138,7 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
               .attr("data-testid", "toggle-all-bugs")
               .on("click", ScoutMessage.SetAllBugs({ enabled: activeBugs === 0 }))
               .class(
-                "cursor-pointer rounded-lg border border-[#e5ddd0] bg-white px-3 py-2 font-mono text-xs text-[#575049] transition hover:border-[#1a1614] hover:text-[#1a1614]"
+                "cursor-pointer rounded-lg border border-[#e5ddd0] bg-white px-3 py-1.5 font-mono text-xs text-[#575049] transition hover:border-[#1a1614] hover:text-[#1a1614]"
               )
               .children(activeBugs === 0 ? "Plant bugs" : "Fix all"),
             h.button
@@ -158,7 +146,7 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
               .attr("data-testid", "run-sweep")
               .on("click", ScoutMessage.ClickedRunSweep())
               .class(
-                "cursor-pointer rounded-lg bg-[#c2410c] px-4 py-2 font-mono text-xs font-semibold text-white shadow-sm transition hover:bg-[#9a3412]"
+                "cursor-pointer rounded-lg bg-[#c2410c] px-4 py-1.5 font-mono text-xs font-semibold text-white shadow-sm transition hover:bg-[#9a3412]"
               )
               .children(model.isRunningSweep ? "Running Scout..." : "▶ Run Scout")
           )
@@ -172,6 +160,112 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
               h.span.class("truncate").children(model.liveBanner)
             )
         : h.span.class("hidden").children(),
+      h.div.class("border-b border-[#efe8dc] bg-[#faf7f2]/70 px-5 py-4").children(
+        h.div.class("flex flex-wrap items-center justify-between gap-3").children(
+          h.div.class("flex flex-wrap items-center gap-2").children(
+            h.div
+              .class(`inline-flex rounded-lg border border-[#e5ddd0] bg-white p-0.5 font-mono text-[11px]${ringFor("billing")}`)
+              .children(
+                h.button
+                  .attr("type", "button")
+                  .on("click", ScoutMessage.SelectedBilling({ cycle: "monthly" }))
+                  .class(
+                    `cursor-pointer rounded-md px-2.5 py-1 transition ${
+                      model.billingCycle === "monthly" ? "bg-[#1a1614] text-white" : "text-[#575049] hover:text-[#1a1614]"
+                    }`
+                  )
+                  .children("Monthly"),
+                h.button
+                  .attr("type", "button")
+                  .on("click", ScoutMessage.SelectedBilling({ cycle: "annual" }))
+                  .class(
+                    `cursor-pointer rounded-md px-2.5 py-1 transition ${
+                      model.billingCycle === "annual" ? "bg-[#1a1614] text-white" : "text-[#575049] hover:text-[#1a1614]"
+                    }`
+                  )
+                  .children("Annual")
+              ),
+            h.button
+              .attr("type", "button")
+              .on("click", ScoutMessage.AppliedCoupon({ code: model.appliedCoupon ? "" : "SAVE50" }))
+              .class(
+                `cursor-pointer rounded-lg border px-2.5 py-1.5 font-mono text-[11px] transition ${
+                  model.appliedCoupon
+                    ? "border-[#fed7aa] bg-[#fff7ed] font-medium text-[#c2410c]"
+                    : "border-[#e5ddd0] bg-white text-[#575049] hover:border-[#1a1614]"
+                }${ringFor("coupon")}`
+              )
+              .children(model.appliedCoupon ? `${model.appliedCoupon} ✓` : "Apply SAVE50")
+          ),
+          h.div.class("flex flex-wrap items-center gap-2.5 font-mono text-xs").children(
+            h.div.class("text-right").children(
+              h.span.class("text-base font-semibold text-[#1a1614]").children(formatDollars(model.uiTotalCents)),
+              h.span
+                .class(`ml-2 text-[11px] ${hasDrift ? "font-semibold text-[#b91c1c]" : "text-[#78716c]"}`)
+                .children(
+                  hasDrift
+                    ? `payload ${formatDollars(model.payloadChargeCents)} · DRIFT`
+                    : `payload ${formatDollars(model.payloadChargeCents)}`
+                )
+            ),
+            h.button
+              .attr("type", "button")
+              .on("click", ScoutMessage.OrderSubmitted())
+              .class(
+                `cursor-pointer rounded-lg px-3 py-1.5 font-mono text-[11px] font-medium transition ${
+                  hasDoubleOrder
+                    ? "bg-[#b91c1c] text-white"
+                    : "bg-[#1a1614] text-white hover:bg-[#332c28]"
+                }${ringFor("submit")}`
+              )
+              .children(
+                model.submittedOrderCount === 0
+                  ? "Submit order"
+                  : hasDoubleOrder
+                    ? `${model.submittedOrderCount} orders!`
+                    : "1 order ✓"
+              )
+          )
+        ),
+        h.div.class("mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#efe8dc] pt-3").children(
+          h.div.class(`flex flex-wrap items-center gap-1.5${ringFor("filter")}`).children(
+            ...(["all", "pro", "security"] as const).map((tag) =>
+              h.button
+                .key(tag)
+                .attr("type", "button")
+                .on("click", ScoutMessage.CatalogPending({ tag }))
+                .class(
+                  `cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10.5px] transition ${
+                    model.selectedTag === tag
+                      ? "border-[#1a1614] bg-[#1a1614] text-white"
+                      : "border-[#e5ddd0] bg-white text-[#575049] hover:text-[#1a1614]"
+                  }`
+                )
+                .children(tag)
+            ),
+            hasStaleRace
+              ? h.span
+                  .class("rounded bg-[#fee2e2] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#b91c1c]")
+                  .children(`STALE: showing ${model.renderedTag}`)
+              : h.span.class("hidden").children(),
+            model.catalogError
+              ? h.span
+                  .class("rounded bg-[#fff7ed] px-1.5 py-0.5 font-mono text-[10px] text-[#9a3412]")
+                  .children(model.catalogError)
+              : h.span.class("hidden").children()
+          ),
+          h.div.class("flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-[#575049]").children(
+            ...(model.catalogItems.length === 0
+              ? [h.span.class("text-[#8a7f74]").children("0 add-ons")]
+              : model.catalogItems.map((item) =>
+                  h.span
+                    .key(item.id)
+                    .class("rounded-md border border-[#e5ddd0] bg-white px-2 py-0.5")
+                    .children(`${item.name} ${formatDollars(item.priceCents)}`)
+                ))
+          )
+        )
+      ),
       h.div.class("space-y-4 p-5").children(
         h.div.class("flex flex-wrap items-center gap-1.5").children(
           ...DEFAULT_SWEEP_LAYERS.map((layerId) => {
@@ -198,14 +292,9 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
           })
         ),
         !hasRun
-          ? h.div
-              .class("rounded-xl border border-dashed border-[#e5ddd0] bg-[#faf7f2]/70 px-5 py-7 text-center")
-              .children(
-                h.div.class("text-sm font-medium text-[#1a1614]").children("Hit ▶ Run Scout to sweep the live checkout app."),
-                h.div.class("mt-1.5 font-mono text-[11px] text-[#78716c]").children(
-                  "Runs live in this tab: idle DOM MutationObserver · WASM Checkout.tla · state-machine fuzzer · boot waterfall · click-to-paint INP · viewport audit."
-                )
-              )
+          ? h.div.class("font-mono text-[11px] text-[#78716c]").children(
+              "Click controls above or hit ▶ Run Scout to watch all 6 layers fuzz this checkout live."
+            )
           : model.sweepFindings.length === 0
             ? h.div
                 .attr("data-testid", "sweep-pass")
@@ -734,8 +823,8 @@ const ScoutAppBase = ScoutDef.make({
       return next
     },
 
-    LiveActivity: ($, { banner }) => {
-      const next = $.evolve({ liveBanner: banner })
+    LiveActivity: ($, { control, banner }) => {
+      const next = $.evolve({ activeControl: control, liveBanner: banner })
       syncLatestModel(next.model)
       return next
     },
@@ -765,7 +854,13 @@ const ScoutAppBase = ScoutDef.make({
     },
 
     CatalogPending: ($, { tag }) => {
-      const next = $.evolve({ selectedTag: tag, catalogError: null })
+      const items = tag === "all" ? [...INITIAL_ITEMS] : INITIAL_ITEMS.filter((i) => i.tag === tag)
+      const next = $.evolve({
+        selectedTag: tag,
+        renderedTag: tag,
+        catalogItems: items,
+        catalogError: null
+      })
       syncLatestModel(next.model)
       return next
     },
