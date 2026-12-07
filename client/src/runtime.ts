@@ -117,6 +117,18 @@ const isCleanMode = (): boolean => {
   return new URLSearchParams(window.location.search).get("mode") === "clean"
 }
 
+export type DocsQuadrant = "tutorial" | "layers" | "howto" | "reference" | "explanation"
+
+export const docsPathForQuadrant = (q: DocsQuadrant): string =>
+  q === "tutorial" ? "/docs" : `/docs/${q}`
+
+export const docsQuadrantFromPath = (): DocsQuadrant => {
+  if (typeof window === "undefined") return "tutorial"
+  const seg = window.location.pathname.replace(/^\/docs\/?/, "").replace(/\/.*$/, "")
+  if (seg === "layers" || seg === "howto" || seg === "reference" || seg === "explanation") return seg
+  return "tutorial"
+}
+
 const isDocsPath = (): boolean => {
   if (typeof window === "undefined") return false
   return window.location.pathname === "/docs" || window.location.pathname.startsWith("/docs/")
@@ -140,7 +152,7 @@ export const initialModel = (): ScoutModelType => {
   const clean = isCleanMode()
   return {
     pageView: isDocsPath() ? "docs" : "arena",
-    docsQuadrant: "tutorial",
+    docsQuadrant: docsQuadrantFromPath(),
     docsPlaneFilter: "all",
     scanInput: "",
     scanBusy: false,

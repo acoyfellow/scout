@@ -9,6 +9,7 @@ import {
   computePrices,
   CopyTextCmd,
   DEFAULT_SWEEP_LAYERS,
+  docsPathForQuadrant,
   getLoadedDocs,
   INITIAL_ITEMS,
   initialModel,
@@ -541,6 +542,13 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
       ? active.articles.filter((a) => layerMetaMap.get(a.id)?.plane === model.docsPlaneFilter)
       : active.articles
 
+  const currentIndex = docsMod.DOCS_QUADRANTS.findIndex((q) => q.id === active.id)
+  const prevQuad = currentIndex > 0 ? docsMod.DOCS_QUADRANTS[currentIndex - 1] : null
+  const nextQuad =
+    currentIndex >= 0 && currentIndex < docsMod.DOCS_QUADRANTS.length - 1
+      ? docsMod.DOCS_QUADRANTS[currentIndex + 1]
+      : null
+
   return h.div.class("grid gap-8 lg:grid-cols-[232px_minmax(0,1fr)]").children(
     h.aside.class("space-y-4 lg:sticky lg:top-8 lg:self-start").children(
       h.div.class("space-y-1.5").children(
@@ -718,7 +726,36 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
                 )
               : h.span.class("hidden").children()
           )
-      })
+      }),
+      h.nav
+        .attr("aria-label", "Docs section navigation")
+        .class("grid grid-cols-1 gap-3 pt-4 sm:grid-cols-2")
+        .children(
+          prevQuad
+            ? h.a
+                .attr("href", docsPathForQuadrant(prevQuad.id))
+                .class(
+                  "group flex flex-col items-start rounded-2xl border border-[#e5ddd0] bg-white px-5 py-4 transition hover:border-[#c2410c] hover:bg-[#fffaf5]"
+                )
+                .children(
+                  h.span.class("font-mono text-[11px] uppercase tracking-[0.12em] text-[#78716c]").children("← Previous"),
+                  h.span.class("mt-1 text-sm font-semibold text-[#1a1614] group-hover:text-[#c2410c]").children(prevQuad.label),
+                  h.span.class("mt-0.5 text-xs text-[#6e645b]").children(prevQuad.subtitle)
+                )
+            : h.div.class("hidden sm:block").children(),
+          nextQuad
+            ? h.a
+                .attr("href", docsPathForQuadrant(nextQuad.id))
+                .class(
+                  "group flex flex-col items-end rounded-2xl border border-[#e5ddd0] bg-white px-5 py-4 text-right transition hover:border-[#c2410c] hover:bg-[#fffaf5]"
+                )
+                .children(
+                  h.span.class("font-mono text-[11px] uppercase tracking-[0.12em] text-[#78716c]").children("Next →"),
+                  h.span.class("mt-1 text-sm font-semibold text-[#1a1614] group-hover:text-[#c2410c]").children(nextQuad.label),
+                  h.span.class("mt-0.5 text-xs text-[#6e645b]").children(nextQuad.subtitle)
+                )
+            : h.div.class("hidden sm:block").children()
+        )
     )
   )
 }
@@ -780,7 +817,16 @@ const ScoutAppBase = ScoutDef.make({
 
     SelectedDocsQuadrant: ($, { quadrant }) => {
       if (typeof window !== "undefined") {
+        const nextPath = docsPathForQuadrant(quadrant)
+        if (window.location.pathname !== nextPath) {
+          window.history.pushState({}, "", nextPath)
+        }
+        const canonical = document.querySelector('link[rel="canonical"]')
+        if (canonical) {
+          canonical.setAttribute("href", `https://scout.customer0.dev${nextPath}`)
+        }
         window.scrollTo({ top: 0, left: 0, behavior: "instant" })
+        requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: "instant" }))
       }
       const next = $.evolve({ docsQuadrant: quadrant, docsPlaneFilter: "all" })
       syncLatestModel(next.model)

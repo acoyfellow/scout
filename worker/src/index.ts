@@ -228,21 +228,50 @@ export default {
     }
 
     if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) {
+      const seg = url.pathname.replace(/^\/docs\/?/, "").replace(/\/.*$/, "")
+      const docsMeta: Record<string, { title: string; desc: string; path: string; body: string }> = {
+        "": {
+          title: "Start Here — scout Docs (Quickstart & 19 Verification Layers)",
+          desc: "Run a zero-install Scout sweep against any URL or PR preview, inspect ranked findings, or connect via stdio MCP and /SKILL.md.",
+          path: "/docs",
+          body: "<h1>Start Here — scout Docs</h1><p>Run Scout against any URL or PR preview with <code>npx github:acoyfellow/scout sweep &lt;url&gt; --inject --agent</code> or scan live at <a href=\"/\">scout.customer0.dev</a>.</p><p><a href=\"/docs/layers\">Next: All 19 Layers &rarr;</a></p>"
+        },
+        layers: {
+          title: "All 19 Verification Layers — scout Docs",
+          desc: "Complete catalog of all 19 built-in Scout layers across Runtime Browser (12), Frontier DST/Multi-tab (4), Formal Spock/TLA+ (1), Static Semguard (1), and Git-Diff @mutant (1).",
+          path: "/docs/layers",
+          body: "<h1>All 19 Verification Layers</h1><p>Scout composes 19 built-in layers across 4 planes: Runtime Browser (cdp:coverage, net:hygiene, ui:matrix, a11y:wcag, sec:hygiene, sec:taint, agent:webmcp, perf:frames, perf:inp, mem:leaks, chaos:stream, chaos:race), Frontier (state:roundtrip, meta:symmetry, dst:clock, sync:tabs), Formal (spec:spock / WASM TLA+), Static (static:semguard), and Mutation (mutate:diff).</p><p><a href=\"/docs\">&larr; Previous: Start Here</a> · <a href=\"/docs/howto\">Next: How-to Guides &rarr;</a></p>"
+        },
+        howto: {
+          title: "How-to Guides — scout Docs",
+          desc: "Task-oriented guides for Cloudflare Access authentication, CI PR gating, custom pluggable layers, failure capsule replay, and differential sweeps.",
+          path: "/docs/howto",
+          body: "<h1>How-to Guides</h1><p>Authenticate against Cloudflare Access via SCOUT_CF_ACCESS_TOKEN, run diff-live against preview deploys, write custom layers in .scout/layers/, and replay deterministic failure capsules.</p><p><a href=\"/docs/layers\">&larr; Previous: All 19 Layers</a> · <a href=\"/docs/reference\">Next: CLI &amp; MCP Reference &rarr;</a></p>"
+        },
+        reference: {
+          title: "CLI & MCP Reference — scout Docs",
+          desc: "Complete CLI flag reference for scout sweep, verify, replay, selftest, diff-live, ratchet, conform, and stdio MCP tool schemas.",
+          path: "/docs/reference",
+          body: "<h1>CLI &amp; MCP Reference</h1><p>Commands: sweep, verify, replay, selftest, diff-live, ratchet, bench, hunt, diff, conform, mcp, onboard.</p><p><a href=\"/docs/howto\">&larr; Previous: How-to Guides</a> · <a href=\"/docs/explanation\">Next: Architecture &amp; 4 Planes &rarr;</a></p>"
+        },
+        explanation: {
+          title: "Architecture & 4 Planes — scout Docs",
+          desc: "Why Scout combines runtime browser verification, deterministic simulation, formal Spock/TLA+ checking, static rules, and diff-scoped mutation testing.",
+          path: "/docs/explanation",
+          body: "<h1>Architecture &amp; 4 Planes</h1><p>Every plane catches a class of bugs the other three are blind to: runtime browser + frontier DST, formal temporal invariants, static code rules, and mutation adequacy.</p><p><a href=\"/docs/reference\">&larr; Previous: CLI &amp; MCP Reference</a></p>"
+        }
+      }
+      const meta = docsMeta[seg] ?? docsMeta[""]
+      const canonicalUrl = `https://scout.customer0.dev${meta.path}`
       const base = await env.ASSETS.fetch(new Request(new URL("/", url.origin), request))
       const html = (await base.text())
-        .replace(/<title>[^<]*<\/title>/, "<title>Docs (19 layers) — scout 4-plane verification engine</title>")
-        .replace(
-          /<link rel="canonical" href="[^"]*"\s*\/?>/,
-          '<link rel="canonical" href="https://scout.customer0.dev/docs" />'
-        )
-        .replace(
-          /<meta property="og:url" content="[^"]*"\s*\/?>/,
-          '<meta property="og:url" content="https://scout.customer0.dev/docs" />'
-        )
-        .replace(
-          /<meta property="og:title" content="[^"]*"\s*\/?>/,
-          '<meta property="og:title" content="scout Docs — All 19 Verification Layers &amp; 4 Planes" />'
-        )
+        .replace(/<title>[^<]*<\/title>/, `<title>${meta.title}</title>`)
+        .replace(/<meta name="description" content="[^"]*"\s*\/?>/, `<meta name="description" content="${meta.desc}" />`)
+        .replace(/<link rel="canonical" href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${canonicalUrl}" />`)
+        .replace(/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${canonicalUrl}" />`)
+        .replace(/<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${meta.title}" />`)
+        .replace(/<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${meta.desc}" />`)
+        .replace(/<noscript>[\s\S]*?<\/noscript>/, `<noscript><main style="max-width:760px;margin:48px auto;padding:0 20px;font-family:system-ui,sans-serif;line-height:1.6;color:#1a1614">${meta.body}</main></noscript>`)
       return new Response(html, {
         status: base.status,
         headers: {
