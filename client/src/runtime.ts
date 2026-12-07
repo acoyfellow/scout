@@ -73,6 +73,7 @@ export const ScoutModel = Schema.Struct({
   scanInput: Schema.String,
   scanBusy: Schema.Boolean,
   scanError: Schema.NullOr(Schema.String),
+  colorTheme: Schema.Literals(["dark", "light"]),
   docsLoaded: Schema.Boolean,
   bugSilentPayload: Schema.Boolean,
   bugStaleRace: Schema.Boolean,
@@ -148,6 +149,19 @@ export const computePrices = (cycle: BillingCycle, coupon: string | null, bugSil
   return { basePriceCents, uiTotalCents, payloadChargeCents }
 }
 
+const initialColorTheme = (): "dark" | "light" => {
+  if (typeof window === "undefined") return "dark"
+  try {
+    const attr = document.documentElement.getAttribute("data-theme")
+    if (attr === "light" || attr === "dark") return attr
+    const saved = localStorage.getItem("scout-theme")
+    if (saved === "light" || saved === "dark") return saved
+    return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"
+  } catch {
+    return "dark"
+  }
+}
+
 export const initialModel = (): ScoutModelType => {
   const clean = isCleanMode()
   return {
@@ -157,6 +171,7 @@ export const initialModel = (): ScoutModelType => {
     scanInput: "",
     scanBusy: false,
     scanError: null,
+    colorTheme: initialColorTheme(),
     docsLoaded: false,
     bugSilentPayload: !clean,
     bugStaleRace: !clean,
@@ -202,6 +217,7 @@ export const ScoutMessage = UiSchema.TaggedEnum({
   ChangedScanInput: { value: Schema.String },
   SubmittedPublicScan: {},
   PublicScanFailed: { error: Schema.String },
+  ToggledTheme: {},
   DocsReady: {},
   ToggledBug: {
     bug: Schema.Literals([

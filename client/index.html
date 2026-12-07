@@ -10,7 +10,18 @@
     />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="application-name" content="scout" />
-    <meta name="theme-color" content="#141414" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141414" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfef9" />
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem("scout-theme");
+          if (saved === "light" || saved === "dark") {
+            document.documentElement.setAttribute("data-theme", saved);
+          }
+        } catch {}
+      })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="scout" />
@@ -88,7 +99,7 @@
       rel="stylesheet"
     />
   </head>
-  <body style="background:#141414;color:#fbfef9">
+  <body>
     <div id="root"></div>
     <noscript>
       <main style="max-width:760px;margin:48px auto;padding:0 24px;font-family:system-ui,sans-serif;line-height:1.6;color:#1a1614">

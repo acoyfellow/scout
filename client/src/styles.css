@@ -5,10 +5,79 @@
   --font-mono: "DM Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
 }
 
+:root {
+  color-scheme: dark;
+  --bg: #141414;
+  --surface: #1e1e1e;
+  --surface-2: #181818;
+  --surface-hover: #282828;
+  --surface-code: #0a0a0a;
+  --ink: #fbfef9;
+  --ink-muted: #a3a3a3;
+  --ink-code: #fbfef9;
+  --border: rgba(251, 254, 249, 0.14);
+  --glass: rgba(116, 116, 116, 0.30);
+  --nav-bg: rgba(20, 20, 20, 0.84);
+  --btn-bg: #fbfef9;
+  --btn-ink: #141414;
+  --outlier: #e85d24;
+  --outlier-text: #ff7a45;
+  --outlier-ink: #fbfef9;
+  --outlier-soft: rgba(232, 93, 36, 0.16);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #fbfef9;
+    --surface: #f2f4ef;
+    --surface-2: #e9ece6;
+    --surface-hover: #dfe3dc;
+    --surface-code: #141414;
+    --ink: #141414;
+    --ink-muted: #525252;
+    --ink-code: #fbfef9;
+    --border: rgba(20, 20, 20, 0.14);
+    --glass: rgba(20, 20, 20, 0.08);
+    --nav-bg: rgba(251, 254, 249, 0.86);
+    --btn-bg: #141414;
+    --btn-ink: #fbfef9;
+    --outlier: #c2410c;
+    --outlier-text: #c2410c;
+    --outlier-ink: #fbfef9;
+    --outlier-soft: rgba(194, 65, 12, 0.12);
+  }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fbfef9;
+  --surface: #f2f4ef;
+  --surface-2: #e9ece6;
+  --surface-hover: #dfe3dc;
+  --surface-code: #141414;
+  --ink: #141414;
+  --ink-muted: #525252;
+  --ink-code: #fbfef9;
+  --border: rgba(20, 20, 20, 0.14);
+  --glass: rgba(20, 20, 20, 0.08);
+  --nav-bg: rgba(251, 254, 249, 0.86);
+  --btn-bg: #141414;
+  --btn-ink: #fbfef9;
+  --outlier: #c2410c;
+  --outlier-text: #c2410c;
+  --outlier-ink: #fbfef9;
+  --outlier-soft: rgba(194, 65, 12, 0.12);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 html,
 body {
-  background-color: #141414;
-  color: #fbfef9;
+  background-color: var(--bg);
+  color: var(--ink);
   font-family: var(--font-sans);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -17,7 +86,7 @@ body {
 
 .plate-grid {
   background-image:
-    linear-gradient(to right, rgba(251, 254, 249, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(251, 254, 249, 0.04) 1px, transparent 1px);
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
   background-size: 24px 24px;
 }

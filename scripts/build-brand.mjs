@@ -250,19 +250,54 @@ const brandHtml = () => `<!doctype html>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;1,9..40,400&display=swap" rel="stylesheet" />
   <style>
     :root {
+      color-scheme: dark;
       --void: ${VOID};
       --black: #000000;
       --surface: ${SURFACE};
       --surface-hi: #2b2b2b;
       --glass: rgba(116, 116, 116, 0.30);
       --eink: ${EINK};
-      --graphite: ${GRAPHITE};
-      --line: rgba(251, 254, 249, 0.12);
-      --line-light: rgba(20, 20, 20, 0.12);
+      --graphite: #a3a3a3;
+      --line: rgba(251, 254, 249, 0.14);
+      --line-light: rgba(20, 20, 20, 0.14);
       --outlier: ${OUTLIER};
+      --nav-bg: rgba(20, 20, 20, 0.84);
+      --page-bg: ${VOID};
+      --page-ink: ${EINK};
+      --alt-bg: ${EINK};
+      --alt-ink: ${VOID};
+      --alt-muted: #525252;
+    }
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) {
+        color-scheme: light;
+        --page-bg: ${EINK};
+        --page-ink: ${VOID};
+        --surface: #f2f4ef;
+        --graphite: #525252;
+        --glass: rgba(20, 20, 20, 0.08);
+        --line: rgba(20, 20, 20, 0.14);
+        --nav-bg: rgba(251, 254, 249, 0.86);
+        --alt-bg: ${VOID};
+        --alt-ink: ${EINK};
+        --alt-muted: #a3a3a3;
+      }
+    }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --page-bg: ${EINK};
+      --page-ink: ${VOID};
+      --surface: #f2f4ef;
+      --graphite: #525252;
+      --glass: rgba(20, 20, 20, 0.08);
+      --line: rgba(20, 20, 20, 0.14);
+      --nav-bg: rgba(251, 254, 249, 0.86);
+      --alt-bg: ${VOID};
+      --alt-ink: ${EINK};
+      --alt-muted: #a3a3a3;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { background: var(--void); color: var(--eink); scroll-behavior: smooth; }
+    html { background: var(--page-bg); color: var(--page-ink); scroll-behavior: smooth; }
     body {
       font-family: ${FONT};
       font-weight: 400;
@@ -270,8 +305,8 @@ const brandHtml = () => `<!doctype html>
       line-height: 1.45;
       font-variant-numeric: tabular-nums;
       -webkit-font-smoothing: antialiased;
-      background: var(--void);
-      color: var(--eink);
+      background: var(--page-bg);
+      color: var(--page-ink);
     }
     a { color: inherit; text-decoration: none; }
 
@@ -286,28 +321,31 @@ const brandHtml = () => `<!doctype html>
     .nav-pill {
       display: inline-flex;
       align-items: center;
-      gap: 24px;
-      background: rgba(20, 20, 20, 0.78);
+      gap: 20px;
+      background: var(--nav-bg);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
       border: 1px solid var(--line);
       border-radius: 9999px;
-      padding: 8px 18px 8px 10px;
+      padding: 8px 16px 8px 10px;
     }
     .nav-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; letter-spacing: -0.02em; }
-    .nav-links { display: flex; align-items: center; gap: 18px; font-size: 14px; color: var(--graphite); }
-    .nav-links a:hover { color: var(--eink); }
+    .nav-links { display: flex; align-items: center; gap: 16px; font-size: 14px; color: var(--graphite); }
+    .nav-links a:hover { color: var(--page-ink); }
     .nav-cta {
-      background: var(--eink);
-      color: var(--void);
+      background: var(--page-ink);
+      color: var(--page-bg);
       border-radius: 9999px;
       padding: 6px 14px;
       font-size: 13px;
       font-weight: 500;
+      border: 0;
+      cursor: pointer;
+      font-family: inherit;
     }
 
-    .band-dark { background: var(--void); color: var(--eink); padding: 104px 24px; }
-    .band-eink { background: var(--eink); color: var(--void); padding: 104px 24px; }
+    .band-dark { background: var(--page-bg); color: var(--page-ink); padding: 104px 24px; }
+    .band-eink { background: var(--alt-bg); color: var(--alt-ink); padding: 104px 24px; }
     .container { max-width: 1120px; margin: 0 auto; }
 
     .pill {
@@ -319,11 +357,11 @@ const brandHtml = () => `<!doctype html>
       font-size: 13px;
       line-height: 1;
       background: var(--glass);
-      color: var(--eink);
+      color: var(--page-ink);
     }
     .band-eink .pill {
-      background: rgba(20, 20, 20, 0.08);
-      color: var(--void);
+      background: rgba(116, 116, 116, 0.22);
+      color: var(--alt-ink);
     }
 
     h1 {
@@ -348,7 +386,7 @@ const brandHtml = () => `<!doctype html>
       color: var(--graphite);
       max-width: 56ch;
     }
-    .band-eink .lede { color: #5c5c5c; }
+    .band-eink .lede { color: var(--alt-muted); }
 
     .hero-grid {
       display: grid;
@@ -498,6 +536,7 @@ const brandHtml = () => `<!doctype html>
       color: var(--graphite);
     }
   </style>
+  <script>(() => { try { const s = localStorage.getItem("scout-theme"); if (s === "light" || s === "dark") document.documentElement.setAttribute("data-theme", s); } catch {} })();</script>
 </head>
 <body>
   <div class="nav-wrap">
@@ -514,6 +553,7 @@ const brandHtml = () => `<!doctype html>
         <a href="/docs">Docs</a>
       </div>
       <a href="/" class="nav-cta">Open Scout</a>
+      <button type="button" id="brand-theme" class="nav-cta" style="background:var(--glass);color:var(--page-ink)" aria-label="Toggle color theme">Light</button>
     </nav>
   </div>
 
@@ -700,8 +740,26 @@ const brandHtml = () => `<!doctype html>
   </section>
 
   <footer class="footer">
-    scout.customer0.dev · Brand &amp; Style System v2 · DM Sans + Void #141414 + E-Ink #fbfef9 + Outlier #e85d24
+    scout.customer0.dev · Brand &amp; Style System v2 · DM Sans + Void #141414 + E-Ink #fbfef9 + Outlier #e85d24 · WCAG AA/AAA Light &amp; Dark
   </footer>
+  <script>
+    (() => {
+      const btn = document.getElementById("brand-theme");
+      const cur = () => {
+        const a = document.documentElement.getAttribute("data-theme");
+        if (a === "light" || a === "dark") return a;
+        return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      };
+      const sync = () => { btn.textContent = cur() === "dark" ? "Light" : "Dark"; };
+      sync();
+      btn.addEventListener("click", () => {
+        const next = cur() === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try { localStorage.setItem("scout-theme", next); } catch {}
+        sync();
+      });
+    })();
+  </script>
 </body>
 </html>
 `
