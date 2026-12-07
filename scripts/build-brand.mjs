@@ -5,6 +5,13 @@ const ROOT = path.resolve(import.meta.dirname, "..")
 const OUT = path.join(ROOT, "client/public/brand")
 mkdirSync(OUT, { recursive: true })
 
+const VOID = "#141414"
+const SURFACE = "#1e1e1e"
+const EINK = "#fbfef9"
+const GRAPHITE = "#858585"
+const OUTLIER = "#e85d24"
+const FONT = "'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif"
+
 const GRID_REST_TILES = `    <rect x="58" y="58" width="36" height="36" rx="10"/>
     <rect x="58" y="110" width="36" height="36" rx="10"/>
     <rect x="58" y="162" width="36" height="36" rx="10"/>
@@ -17,46 +24,46 @@ const GRID_REST_TILES = `    <rect x="58" y="58" width="36" height="36" rx="10"/
 const markSvg = (mode) => {
   if (mode === "color") {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
-  <rect x="16" y="16" width="224" height="224" rx="56" fill="#141312"/>
-  <g fill="#faf7f2">
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="${VOID}"/>
+  <g fill="${EINK}">
 ${GRID_REST_TILES}
   </g>
-  <rect x="162" y="58" width="36" height="36" rx="10" fill="#ea580c"/>
+  <rect x="162" y="58" width="36" height="36" rx="10" fill="${OUTLIER}"/>
 </svg>
 `
   }
 
   if (mode === "animated" || mode === "animated-light") {
     const isLight = mode === "animated-light"
-    const bg = isLight ? "#faf7f2" : "#141312"
-    const tile = isLight ? "#141312" : "#faf7f2"
-    const strokeBox = isLight ? ' stroke="#dfd6c7" stroke-width="4"' : ""
+    const bg = isLight ? EINK : VOID
+    const tile = isLight ? VOID : EINK
+    const strokeBox = isLight ? ' stroke="rgba(20,20,20,0.12)" stroke-width="4"' : ' stroke="rgba(251,254,249,0.12)" stroke-width="4"'
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
   <style>
     .t {
-      animation: scout-scan 4.6s cubic-bezier(0.4, 0, 0.2, 1) infinite both;
+      animation: scout-scan 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
     }
     .c2 { animation-delay: 0.16s; }
     .c3 { animation-delay: 0.32s; }
     .o {
-      animation: scout-snap 4.6s infinite both;
+      animation: scout-snap 4.8s infinite both;
       will-change: transform;
     }
     @keyframes scout-scan {
       0%, 48% { opacity: 1; }
-      54% { opacity: 0.32; }
+      54% { opacity: 0.3; }
       62%, 100% { opacity: 1; }
     }
     @keyframes scout-snap {
       0%, 38% {
         transform: translate3d(0, 0, 0);
-        animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+        animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
       }
-      47%, 68% {
+      48%, 68% {
         transform: translate3d(10px, -10px, 0);
-        animation-timing-function: cubic-bezier(0.34, 1.32, 0.56, 1);
+        animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
       }
-      77%, 100% {
+      78%, 100% {
         transform: translate3d(0, 0, 0);
       }
     }
@@ -75,15 +82,15 @@ ${GRID_REST_TILES}
     <rect class="t c3" x="162" y="110" width="36" height="36" rx="10"/>
     <rect class="t c3" x="162" y="162" width="36" height="36" rx="10"/>
   </g>
-  <rect class="o" x="162" y="58" width="36" height="36" rx="10" fill="#ea580c"/>
+  <rect class="o" x="162" y="58" width="36" height="36" rx="10" fill="${OUTLIER}"/>
 </svg>
 `
   }
 
   if (mode === "favicon") {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect x="2" y="2" width="60" height="60" rx="15" fill="#141312"/>
-  <g fill="#faf7f2">
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="${VOID}"/>
+  <g fill="${EINK}">
     <rect x="12" y="12" width="10" height="10" rx="2.5"/>
     <rect x="12" y="27" width="10" height="10" rx="2.5"/>
     <rect x="12" y="42" width="10" height="10" rx="2.5"/>
@@ -93,13 +100,13 @@ ${GRID_REST_TILES}
     <rect x="42" y="27" width="10" height="10" rx="2.5"/>
     <rect x="42" y="42" width="10" height="10" rx="2.5"/>
   </g>
-  <rect x="42" y="12" width="10" height="10" rx="2.5" fill="#ea580c"/>
+  <rect x="42" y="12" width="10" height="10" rx="2.5" fill="${OUTLIER}"/>
 </svg>
 `
   }
 
   if (mode === "bw-dark" || mode === "bw-light") {
-    const fg = mode === "bw-dark" ? "#141312" : "#faf7f2"
+    const fg = mode === "bw-dark" ? VOID : EINK
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
   <rect x="20" y="20" width="216" height="216" rx="52" stroke="${fg}" stroke-width="12"/>
   <g fill="${fg}">
@@ -110,8 +117,8 @@ ${GRID_REST_TILES}
 `
   }
 
-  const bg = mode === "solid-dark" ? "#141312" : "#faf7f2"
-  const fg = mode === "solid-dark" ? "#faf7f2" : "#141312"
+  const bg = mode === "solid-dark" ? VOID : EINK
+  const fg = mode === "solid-dark" ? EINK : VOID
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
   <rect x="16" y="16" width="224" height="224" rx="56" fill="${bg}"/>
   <g fill="${fg}">
@@ -122,85 +129,581 @@ ${GRID_REST_TILES}
 `
 }
 
-const wordmarkSvg = (fg, accent) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 92" fill="none">
-  <text x="8" y="66" fill="${fg}" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="68" font-weight="600" letter-spacing="-2.4">scout<tspan fill="${accent}">.</tspan></text>
+const wordmarkSvg = (color) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 64" fill="none">
+  <text x="6" y="47" fill="${color}" font-family="${FONT}" font-size="48" font-weight="400" letter-spacing="-1.6">scout</text>
 </svg>
 `
 
-const lockupSvg = (theme) => {
-  const fg = theme === "dark" ? "#faf7f2" : "#141312"
-  const sub = theme === "dark" ? "#a09990" : "#575049"
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 144" fill="none">
-  <g transform="translate(8 8) scale(0.5)">
-    <rect x="16" y="16" width="224" height="224" rx="56" fill="#141312"/>
-    <g fill="#faf7f2">
-${GRID_REST_TILES}
+const lockupHorizontal = (mode) => {
+  const isLight = mode === "light"
+  const isMonoDark = mode === "mono-dark"
+  const isMonoLight = mode === "mono-light"
+  const textFill = isLight || isMonoLight ? EINK : VOID
+  const tileBg = isLight || isMonoLight ? EINK : VOID
+  const tileFg = isLight || isMonoLight ? VOID : EINK
+  const neTile =
+    isMonoDark || isMonoLight
+      ? `<rect x="44" y="14" width="12" height="12" rx="3" stroke="${tileFg}" stroke-width="2.5"/>`
+      : `<rect x="44" y="14" width="12" height="12" rx="3" fill="${OUTLIER}"/>`
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 80" fill="none">
+  <g transform="translate(8, 8)">
+    <rect width="64" height="64" rx="16" fill="${tileBg}"/>
+    <g fill="${tileFg}">
+      <rect x="12" y="14" width="12" height="12" rx="3"/>
+      <rect x="12" y="29" width="12" height="12" rx="3"/>
+      <rect x="12" y="44" width="12" height="12" rx="3"/>
+      <rect x="28" y="14" width="12" height="12" rx="3"/>
+      <rect x="28" y="29" width="12" height="12" rx="3"/>
+      <rect x="28" y="44" width="12" height="12" rx="3"/>
+      <rect x="44" y="29" width="12" height="12" rx="3"/>
+      <rect x="44" y="44" width="12" height="12" rx="3"/>
     </g>
-    <rect x="162" y="58" width="36" height="36" rx="10" fill="#ea580c"/>
+    ${neTile}
   </g>
-  <text x="160" y="84" fill="${fg}" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="68" font-weight="600" letter-spacing="-2.4">scout</text>
-  <text x="162" y="114" fill="${sub}" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="16" letter-spacing="1.4">4-PLANE AGENT VERIFICATION</text>
+  <text x="90" y="54" fill="${textFill}" font-family="${FONT}" font-size="44" font-weight="400" letter-spacing="-1.4">scout</text>
 </svg>
 `
 }
 
-const constructionSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 320" fill="none">
-  <rect width="840" height="320" rx="12" fill="#141312"/>
-  <g stroke="#2a2724" stroke-width="1">
-    ${Array.from({ length: 21 }, (_, i) => `<line x1="${i * 42}" y1="0" x2="${i * 42}" y2="320"/>`).join("")}
-    ${Array.from({ length: 9 }, (_, i) => `<line x1="0" y1="${i * 40}" x2="840" y2="${i * 40}"/>`).join("")}
+const lockupStacked = (mode) => {
+  const isLight = mode === "light"
+  const textFill = isLight ? EINK : VOID
+  const tileBg = isLight ? EINK : VOID
+  const tileFg = isLight ? VOID : EINK
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" fill="none">
+  <g transform="translate(50, 20)">
+    <rect width="120" height="120" rx="30" fill="${tileBg}"/>
+    <g fill="${tileFg}">
+      <rect x="22" y="22" width="20" height="20" rx="5.5"/>
+      <rect x="22" y="50" width="20" height="20" rx="5.5"/>
+      <rect x="22" y="78" width="20" height="20" rx="5.5"/>
+      <rect x="50" y="22" width="20" height="20" rx="5.5"/>
+      <rect x="50" y="50" width="20" height="20" rx="5.5"/>
+      <rect x="50" y="78" width="20" height="20" rx="5.5"/>
+      <rect x="78" y="50" width="20" height="20" rx="5.5"/>
+      <rect x="78" y="78" width="20" height="20" rx="5.5"/>
+    </g>
+    <rect x="78" y="22" width="20" height="20" rx="5.5" fill="${OUTLIER}"/>
   </g>
-  <g transform="translate(84 32)">
-    <rect x="16" y="16" width="224" height="224" rx="56" stroke="#5b9cff" stroke-width="1.2" stroke-dasharray="4 4"/>
-    <line x1="58" y1="0" x2="58" y2="256" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.35"/>
-    <line x1="110" y1="0" x2="110" y2="256" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.35"/>
-    <line x1="162" y1="0" x2="162" y2="256" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.35"/>
-    <line x1="198" y1="0" x2="198" y2="256" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.35"/>
-    <line x1="0" y1="58" x2="256" y2="58" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.35"/>
-    <line x1="0" y1="198" x2="256" y2="198" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.35"/>
-    <g fill="#faf7f2">
+  <text x="110" y="186" text-anchor="middle" fill="${textFill}" font-family="${FONT}" font-size="38" font-weight="400" letter-spacing="-1.2">scout</text>
+</svg>
+`
+}
+
+const constructionSvg = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 420" fill="none">
+  <rect width="420" height="420" rx="24" fill="${SURFACE}"/>
+  <g stroke="rgba(251,254,249,0.08)" stroke-width="1">
+    <line x1="82" y1="30" x2="82" y2="390"/>
+    <line x1="140" y1="30" x2="140" y2="390"/>
+    <line x1="192" y1="30" x2="192" y2="390"/>
+    <line x1="244" y1="30" x2="244" y2="390"/>
+    <line x1="280" y1="30" x2="280" y2="390"/>
+    <line x1="338" y1="30" x2="338" y2="390"/>
+    <line x1="30" y1="82" x2="390" y2="82"/>
+    <line x1="30" y1="140" x2="390" y2="140"/>
+    <line x1="30" y1="192" x2="390" y2="192"/>
+    <line x1="30" y1="244" x2="390" y2="244"/>
+    <line x1="30" y1="280" x2="390" y2="280"/>
+    <line x1="30" y1="338" x2="390" y2="338"/>
+  </g>
+  <rect x="82" y="82" width="256" height="256" rx="56" stroke="rgba(251,254,249,0.28)" stroke-dasharray="6 6" stroke-width="1.5"/>
+  <g transform="translate(82, 82)">
+    <rect x="16" y="16" width="224" height="224" rx="56" fill="${VOID}" stroke="rgba(251,254,249,0.16)" stroke-width="1.5"/>
+    <g fill="${EINK}">
 ${GRID_REST_TILES}
     </g>
-    <rect x="162" y="58" width="36" height="36" rx="10" fill="#ea580c"/>
-    <rect x="172" y="48" width="36" height="36" rx="10" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <rect x="162" y="58" width="36" height="36" rx="10" fill="${OUTLIER}" opacity="0.28"/>
+    <rect x="172" y="48" width="36" height="36" rx="10" fill="${OUTLIER}"/>
+    <line x1="180" y1="76" x2="190" y2="66" stroke="${EINK}" stroke-width="1.5" stroke-dasharray="3 3"/>
   </g>
-  <g fill="#a09990" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="13">
-    <text x="410" y="72" fill="#faf7f2" font-weight="600">OUTLIER GRID SPEC (256 × 256)</text>
-    <text x="410" y="106">Squircle container     224 × 224 · rx = 56</text>
-    <text x="410" y="134">3×3 tile module        36 × 36 · rx = 10</text>
-    <text x="410" y="162">Pitch &amp; gutter         52px pitch · 16px gap</text>
-    <text x="410" y="190">Outlier cell (NE)      #ea580c · +10px / -10px drift</text>
-    <text x="410" y="218">Motion primitives      translate3d + opacity only</text>
-    <text x="410" y="252" fill="#f97316">Clear space            >= 0.25 × mark height</text>
-  </g>
+  <text x="210" y="384" text-anchor="middle" fill="${GRAPHITE}" font-family="${FONT}" font-size="12" font-weight="400">3×3 grid · 36px tiles · 16px gutter · NE outlier +10px / -10px</text>
 </svg>
 `
 
-const ogSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
-  <rect width="1200" height="630" fill="#faf7f2"/>
-  <g stroke="#ea580c" stroke-opacity="0.07" stroke-width="1">
-    ${Array.from({ length: 41 }, (_, i) => `<line x1="${i * 30}" y1="0" x2="${i * 30}" y2="630"/>`).join("")}
-    ${Array.from({ length: 22 }, (_, i) => `<line x1="0" y1="${i * 30}" x2="1200" y2="${i * 30}"/>`).join("")}
-  </g>
-  <g transform="translate(88 76) scale(0.38)">
-    <rect x="16" y="16" width="224" height="224" rx="56" fill="#141312"/>
-    <g fill="#faf7f2">
+const ogSvg = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="${VOID}"/>
+  <g transform="translate(96, 175)">
+    <rect width="248" height="248" rx="60" fill="${SURFACE}" stroke="rgba(251,254,249,0.12)" stroke-width="2"/>
+    <g transform="translate(12, 12) scale(0.875)" fill="${EINK}">
 ${GRID_REST_TILES}
     </g>
-    <rect x="162" y="58" width="36" height="36" rx="10" fill="#ea580c"/>
+    <rect x="164" y="54" width="32" height="32" rx="9" fill="${OUTLIER}"/>
   </g>
-  <text x="206" y="138" fill="#ea580c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="22" font-weight="600" letter-spacing="3">SCOUT · 4-PLANE AGENT VERIFICATION ENGINE</text>
-  <text x="88" y="256" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">Catch bugs, races &amp; leaks</text>
-  <text x="88" y="330" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">in one sweep.</text>
-  <rect x="88" y="392" width="490" height="152" rx="16" fill="#ffffff" stroke="#ded5c7" stroke-width="2"/>
-  <text x="118" y="432" fill="#575049" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">19 PLUGGABLE LAYERS · 4 PLANES</text>
-  <text x="118" y="488" fill="#1a1614" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="38" font-weight="600">runtime + formal</text>
-  <text x="118" y="524" fill="#575049" font-family="'Google Sans Flex',sans-serif" font-size="18">CDP, a11y, taint, races, Spock, Semguard &amp; @mutant.</text>
-  <rect x="614" y="392" width="498" height="152" rx="16" fill="#fff4eb" stroke="#ea580c" stroke-width="2.5"/>
-  <text x="644" y="432" fill="#c2410c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">FAST VERIFY + SELF-RATCHET</text>
-  <text x="644" y="488" fill="#c2410c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="38" font-weight="600">verify in ~2s</text>
-  <text x="644" y="524" fill="#1a1614" font-family="'Google Sans Flex',sans-serif" font-size="18">Turn fixed runtime bugs into permanent 1ms guards.</text>
+  <rect x="404" y="182" width="166" height="34" rx="17" fill="rgba(116,116,116,0.30)"/>
+  <text x="487" y="204" text-anchor="middle" fill="${EINK}" font-family="${FONT}" font-size="14" font-weight="400">Verification Engine</text>
+  <text x="404" y="294" fill="${EINK}" font-family="${FONT}" font-size="68" font-weight="400" letter-spacing="-2">scout</text>
+  <text x="404" y="352" fill="${GRAPHITE}" font-family="${FONT}" font-size="28" font-weight="400">Paste any URL. Read the receipt.</text>
+  <text x="404" y="408" fill="${EINK}" font-family="${FONT}" font-size="20" font-weight="400" opacity="0.65">scout.customer0.dev</text>
 </svg>
+`
+
+const brandHtml = () => `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>scout — Brand &amp; Style System</title>
+  <link rel="icon" type="image/svg+xml" href="/brand/scout-favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;1,9..40,400&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --void: ${VOID};
+      --black: #000000;
+      --surface: ${SURFACE};
+      --surface-hi: #2b2b2b;
+      --glass: rgba(116, 116, 116, 0.30);
+      --eink: ${EINK};
+      --graphite: ${GRAPHITE};
+      --line: rgba(251, 254, 249, 0.12);
+      --line-light: rgba(20, 20, 20, 0.12);
+      --outlier: ${OUTLIER};
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { background: var(--void); color: var(--eink); scroll-behavior: smooth; }
+    body {
+      font-family: ${FONT};
+      font-weight: 400;
+      font-size: 16px;
+      line-height: 1.45;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+      background: var(--void);
+      color: var(--eink);
+    }
+    a { color: inherit; text-decoration: none; }
+
+    .nav-wrap {
+      position: sticky;
+      top: 20px;
+      z-index: 40;
+      display: flex;
+      justify-content: center;
+      padding: 0 20px;
+    }
+    .nav-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 24px;
+      background: rgba(20, 20, 20, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--line);
+      border-radius: 9999px;
+      padding: 8px 18px 8px 10px;
+    }
+    .nav-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; letter-spacing: -0.02em; }
+    .nav-links { display: flex; align-items: center; gap: 18px; font-size: 14px; color: var(--graphite); }
+    .nav-links a:hover { color: var(--eink); }
+    .nav-cta {
+      background: var(--eink);
+      color: var(--void);
+      border-radius: 9999px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .band-dark { background: var(--void); color: var(--eink); padding: 104px 24px; }
+    .band-eink { background: var(--eink); color: var(--void); padding: 104px 24px; }
+    .container { max-width: 1120px; margin: 0 auto; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border-radius: 9999px;
+      padding: 6px 14px;
+      font-size: 13px;
+      line-height: 1;
+      background: var(--glass);
+      color: var(--eink);
+    }
+    .band-eink .pill {
+      background: rgba(20, 20, 20, 0.08);
+      color: var(--void);
+    }
+
+    h1 {
+      margin-top: 24px;
+      font-size: clamp(42px, 6.2vw, 68px);
+      font-weight: 400;
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      max-width: 14ch;
+    }
+    h2 {
+      margin-top: 18px;
+      font-size: clamp(28px, 3.6vw, 42px);
+      font-weight: 400;
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+    }
+    .lede {
+      margin-top: 20px;
+      font-size: 18px;
+      line-height: 1.5;
+      color: var(--graphite);
+      max-width: 56ch;
+    }
+    .band-eink .lede { color: #5c5c5c; }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+      gap: 48px;
+      align-items: center;
+    }
+    @media (max-width: 820px) { .hero-grid { grid-template-columns: 1fr; } }
+
+    .hero-stage {
+      aspect-ratio: 1 / 1;
+      border-radius: 28px;
+      background: var(--black);
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      padding: 36px;
+    }
+    .hero-stage img { width: 176px; height: 176px; }
+    .hero-stage span { font-size: 13px; color: var(--graphite); }
+
+    .rules-row {
+      margin-top: 48px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 760px) { .rules-row { grid-template-columns: 1fr; } }
+    .rule-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 28px;
+    }
+    .rule-num { font-size: 13px; color: var(--graphite); }
+    .rule-title { margin-top: 12px; font-size: 20px; font-weight: 400; letter-spacing: -0.02em; }
+    .rule-body { margin-top: 10px; font-size: 15px; color: var(--graphite); line-height: 1.5; }
+
+    .swatch-grid {
+      margin-top: 44px;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 900px) { .swatch-grid { grid-template-columns: repeat(2, 1fr); } }
+    .swatch {
+      border-radius: 24px;
+      overflow: hidden;
+      border: 1px solid var(--line-light);
+      background: #ffffff;
+    }
+    .swatch-chip { height: 140px; }
+    .swatch-meta { padding: 18px; }
+    .swatch-name { font-size: 16px; font-weight: 500; color: var(--void); }
+    .swatch-hex { margin-top: 4px; font-size: 13px; color: #5c5c5c; }
+    .swatch-role { margin-top: 10px; font-size: 13px; color: #757575; line-height: 1.4; }
+
+    .type-spec {
+      margin-top: 44px;
+      border-top: 1px solid var(--line);
+    }
+    .type-row {
+      display: grid;
+      grid-template-columns: 180px minmax(0, 1fr) 150px;
+      gap: 24px;
+      align-items: baseline;
+      padding: 28px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    @media (max-width: 760px) { .type-row { grid-template-columns: 1fr; gap: 8px; } }
+    .type-label { font-size: 13px; color: var(--graphite); }
+    .type-meta { font-size: 13px; color: var(--graphite); text-align: right; }
+    @media (max-width: 760px) { .type-meta { text-align: left; } }
+
+    .mark-grid {
+      margin-top: 44px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 820px) { .mark-grid { grid-template-columns: 1fr; } }
+    .mark-tile {
+      border-radius: 24px;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      min-height: 250px;
+      border: 1px solid var(--line-light);
+    }
+    .mark-tile.dark { background: var(--void); color: var(--eink); border-color: var(--line); }
+    .mark-tile.light { background: #ffffff; color: var(--void); }
+    .mark-tile img { max-height: 104px; max-width: 100%; }
+    .mark-cap { width: 100%; display: flex; justify-content: space-between; font-size: 13px; color: var(--graphite); }
+
+    .ui-showcase {
+      margin-top: 44px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 820px) { .ui-showcase { grid-template-columns: 1fr; } }
+    .ui-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn-primary {
+      background: var(--eink);
+      color: var(--void);
+      border-radius: 9999px;
+      padding: 10px 20px;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .btn-glass {
+      background: var(--glass);
+      color: var(--eink);
+      border-radius: 9999px;
+      padding: 10px 20px;
+      font-size: 14px;
+    }
+    .btn-outlier {
+      background: var(--outlier);
+      color: var(--eink);
+      border-radius: 9999px;
+      padding: 10px 20px;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .footer {
+      border-top: 1px solid var(--line);
+      padding: 40px 24px;
+      text-align: center;
+      font-size: 14px;
+      color: var(--graphite);
+    }
+  </style>
+</head>
+<body>
+  <div class="nav-wrap">
+    <nav class="nav-pill" aria-label="Brand navigation">
+      <a href="/" class="nav-brand">
+        <img src="/brand/scout-mark-animated.svg" alt="scout mark" width="26" height="26" />
+        <span>scout</span>
+      </a>
+      <div class="nav-links">
+        <a href="#colors">Colors</a>
+        <a href="#type">Typography</a>
+        <a href="#mark">Mark</a>
+        <a href="#ui">Components</a>
+        <a href="/docs">Docs</a>
+      </div>
+      <a href="/" class="nav-cta">Open Scout</a>
+    </nav>
+  </div>
+
+  <section class="band-dark">
+    <div class="container">
+      <div class="hero-grid">
+        <div>
+          <span class="pill">Brand System · v2</span>
+          <h1>Quiet hardware. One signal.</h1>
+          <p class="lede">
+            Scout uses one typeface, two grounds, and a single optical outlier. Every surface stays calm so the one defect that matters cannot hide.
+          </p>
+        </div>
+        <div class="hero-stage">
+          <img src="/brand/scout-mark-animated.svg" alt="Scout Outlier Grid animated mark" />
+          <span>Outlier Grid · 3×3 · NE +10px / -10px</span>
+        </div>
+      </div>
+
+      <div class="rules-row">
+        <div class="rule-card">
+          <div class="rule-num">01 · Typeface</div>
+          <div class="rule-title">One family. Never mix.</div>
+          <div class="rule-body">DM Sans in Regular (400) and Medium (500) only. No serif pairings, no separate mono headers, no heavy bold weights.</div>
+        </div>
+        <div class="rule-card">
+          <div class="rule-num">02 · Color Ratio</div>
+          <div class="rule-title">99% monochrome. 1% outlier.</div>
+          <div class="rule-body">Anodized carbon (#141414) and e-ink paper (#fbfef9) carry the entire product. Optical Vermilion (#e85d24) marks only the NE tile and real faults.</div>
+        </div>
+        <div class="rule-card">
+          <div class="rule-num">03 · Motion &amp; Video</div>
+          <div class="rule-title">Stillness before impact.</div>
+          <div class="rule-body">Film, UI, and reports share this exact palette, single typeface, and cubic-bezier(0.22, 1, 0.36, 1) settle curve.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="colors" class="band-eink">
+    <div class="container">
+      <span class="pill">Color System</span>
+      <h2>Anodized carbon meets e-ink paper.</h2>
+      <p class="lede">Five tokens cover the entire surface, report, docs, and film system. No warm beige gradients, no rainbow status palettes.</p>
+
+      <div class="swatch-grid">
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#141414"></div>
+          <div class="swatch-meta">
+            <div class="swatch-name">Void</div>
+            <div class="swatch-hex">#141414 · 75%</div>
+            <div class="swatch-role">Primary app ground, video canvas, dark sections.</div>
+          </div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#1e1e1e"></div>
+          <div class="swatch-meta">
+            <div class="swatch-name">Surface</div>
+            <div class="swatch-hex">#1e1e1e · 10%</div>
+            <div class="swatch-role">Hardware panels, report cards, elevated modules.</div>
+          </div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#fbfef9; border-bottom:1px solid rgba(20,20,20,0.08)"></div>
+          <div class="swatch-meta">
+            <div class="swatch-name">E-Ink Paper</div>
+            <div class="swatch-hex">#fbfef9 · 10%</div>
+            <div class="swatch-role">Primary text on dark, primary pill CTAs, light bands.</div>
+          </div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#858585"></div>
+          <div class="swatch-meta">
+            <div class="swatch-name">Graphite</div>
+            <div class="swatch-hex">#858585 · 4%</div>
+            <div class="swatch-role">Secondary labels, timestamps, muted metadata.</div>
+          </div>
+        </div>
+        <div class="swatch">
+          <div class="swatch-chip" style="background:#e85d24"></div>
+          <div class="swatch-meta">
+            <div class="swatch-name">Outlier</div>
+            <div class="swatch-hex">#e85d24 · 1%</div>
+            <div class="swatch-role">The NE logo tile and genuine runtime faults only.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="type" class="band-dark">
+    <div class="container">
+      <span class="pill">Typography · Strict Single-Family</span>
+      <h2>DM Sans. Regular 400 and Medium 500 only.</h2>
+      <p class="lede">Every headline, paragraph, metric, URL, and video frame is set in DM Sans with tabular numerals. Mixing typefaces breaks the hardware stillness.</p>
+
+      <div class="type-spec">
+        <div class="type-row">
+          <div class="type-label">Display</div>
+          <div style="font-size:60px;line-height:1.06;letter-spacing:-0.03em;font-weight:400">Paste any URL.</div>
+          <div class="type-meta">60px / 1.06 / 400</div>
+        </div>
+        <div class="type-row">
+          <div class="type-label">Section</div>
+          <div style="font-size:36px;line-height:1.12;letter-spacing:-0.025em;font-weight:400">Eight passive layers, one receipt.</div>
+          <div class="type-meta">36px / 1.12 / 400</div>
+        </div>
+        <div class="type-row">
+          <div class="type-label">Subhead</div>
+          <div style="font-size:20px;line-height:1.35;letter-spacing:-0.015em;font-weight:400">scout.customer0.dev/r/coey.dev</div>
+          <div class="type-meta">20px / 1.35 / 400</div>
+        </div>
+        <div class="type-row">
+          <div class="type-label">Body</div>
+          <div style="font-size:16px;line-height:1.5;color:#858585">One Cloudflare Worker runs Browser Rendering, caches the receipt in R2, and reports every measured layer without installing anything locally.</div>
+          <div class="type-meta">16px / 1.50 / 400</div>
+        </div>
+        <div class="type-row">
+          <div class="type-label">Pill &amp; Telemetry</div>
+          <div style="font-size:14px;line-height:1.2;font-weight:500">100 / 100 · 0KB unused · 0/sec idle · 17 requests</div>
+          <div class="type-meta">14px / 1.20 / 500</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="mark" class="band-eink">
+    <div class="container">
+      <span class="pill">The Mark · Outlier Grid</span>
+      <h2>Eight steady tiles. One that moved.</h2>
+      <p class="lede">The 3×3 Outlier Grid is the sole preserved mark. On dark surfaces, eight tiles sit in e-ink paper white while the NE tile steps out in Optical Vermilion.</p>
+
+      <div class="mark-grid">
+        <div class="mark-tile dark">
+          <img src="/brand/scout-mark.svg" alt="Color mark on dark" />
+          <div class="mark-cap"><span>Primary Mark</span><a href="/brand/scout-mark.svg">SVG</a></div>
+        </div>
+        <div class="mark-tile dark">
+          <img src="/brand/scout-mark-animated.svg" alt="Animated mark on dark" />
+          <div class="mark-cap"><span>Animated Dark</span><a href="/brand/scout-mark-animated.svg">SVG</a></div>
+        </div>
+        <div class="mark-tile light">
+          <img src="/brand/scout-mark-animated-light.svg" alt="Animated mark on light" />
+          <div class="mark-cap"><span>Animated E-Ink</span><a href="/brand/scout-mark-animated-light.svg">SVG</a></div>
+        </div>
+        <div class="mark-tile dark">
+          <img src="/brand/scout-lockup-light.svg" alt="Horizontal lockup light" />
+          <div class="mark-cap"><span>Horizontal Light</span><a href="/brand/scout-lockup-light.svg">SVG</a></div>
+        </div>
+        <div class="mark-tile light">
+          <img src="/brand/scout-lockup-dark.svg" alt="Horizontal lockup dark" />
+          <div class="mark-cap"><span>Horizontal Dark</span><a href="/brand/scout-lockup-dark.svg">SVG</a></div>
+        </div>
+        <div class="mark-tile dark">
+          <img src="/brand/construction.svg" alt="Construction grid" />
+          <div class="mark-cap"><span>Construction Grid</span><a href="/brand/construction.svg">SVG</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="ui" class="band-dark">
+    <div class="container">
+      <span class="pill">Surfaces &amp; Controls</span>
+      <h2>Pills and 24px hardware bezels.</h2>
+      <p class="lede">Interactive controls are always full pills. Containers use 24px radii with 1px hairlines and zero drop shadows.</p>
+
+      <div class="ui-showcase">
+        <div class="ui-box">
+          <span class="pill" style="align-self:flex-start">Actions</span>
+          <div class="btn-row">
+            <span class="btn-primary">Scan URL</span>
+            <span class="btn-glass">Read docs</span>
+            <span class="btn-outlier">1 fault found</span>
+          </div>
+          <p style="font-size:14px;color:var(--graphite)">Primary actions invert to E-Ink Paper (#fbfef9). Secondary controls sit in translucent glass (#747474 at 30%). Outlier Vermilion is reserved strictly for active defects.</p>
+        </div>
+        <div class="ui-box">
+          <span class="pill" style="align-self:flex-start">Open Graph &amp; Video Frame</span>
+          <img src="/brand/scout-og.svg" alt="Scout Open Graph card" style="width:100%;border-radius:14px;border:1px solid var(--line)" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    scout.customer0.dev · Brand &amp; Style System v2 · DM Sans + Void #141414 + E-Ink #fbfef9 + Outlier #e85d24
+  </footer>
+</body>
+</html>
 `
 
 const files = {
@@ -212,223 +715,21 @@ const files = {
   "scout-mark-bw-light.svg": markSvg("bw-light"),
   "scout-mark-solid-dark.svg": markSvg("solid-dark"),
   "scout-mark-solid-light.svg": markSvg("solid-light"),
-  "scout-wordmark-dark.svg": wordmarkSvg("#faf7f2", "#ea580c"),
-  "scout-wordmark-light.svg": wordmarkSvg("#141312", "#ea580c"),
-  "scout-wordmark-mono-light.svg": wordmarkSvg("#faf7f2", "#faf7f2"),
-  "scout-lockup-dark.svg": lockupSvg("dark"),
-  "scout-lockup-light.svg": lockupSvg("light"),
-  "construction.svg": constructionSvg,
-  "scout-og.svg": ogSvg
+  "scout-wordmark-dark.svg": wordmarkSvg(VOID),
+  "scout-wordmark-light.svg": wordmarkSvg(EINK),
+  "scout-lockup-dark.svg": lockupHorizontal("dark"),
+  "scout-lockup-light.svg": lockupHorizontal("light"),
+  "scout-lockup-mono-dark.svg": lockupHorizontal("mono-dark"),
+  "scout-lockup-mono-light.svg": lockupHorizontal("mono-light"),
+  "scout-stacked-dark.svg": lockupStacked("dark"),
+  "scout-stacked-light.svg": lockupStacked("light"),
+  "construction.svg": constructionSvg(),
+  "scout-og.svg": ogSvg(),
+  "index.html": brandHtml()
 }
 
 for (const [name, content] of Object.entries(files)) {
   writeFileSync(path.join(OUT, name), content)
 }
 
-const brandHtml = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>scout brand</title>
-<link rel="icon" href="scout-favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,300..700&family=Google+Sans+Mono:wght@400;500;600&display=swap">
-<style>
-:root{
-  --bg:#141312;--side:#181614;--raise:#1f1d1a;--line:#2a2724;--text:#f5f3ef;--dim:#a09990;--faint:#6e6860;--orange:#ea580c;--ember:#fb923c;
-  --sans:"Google Sans Flex","Google Sans",system-ui,sans-serif;
-  --mono:"Google Sans Mono",ui-monospace,monospace;
-}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:400 14px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
-.wrap{max-width:1040px;margin:0 auto;padding:52px 28px 88px}
-header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding-bottom:36px;border-bottom:1px solid var(--line)}
-header p{margin:4px 0 0;color:var(--dim)}
-header a{color:var(--ember);text-decoration:none}
-header a:hover{text-decoration:underline}
-h1{font-size:22px;font-weight:600;margin:0;letter-spacing:-.02em}
-h2{font-size:16px;font-weight:600;margin:0 0 6px;letter-spacing:-.01em}
-section{padding:44px 0;border-bottom:1px solid var(--line)}
-.lede{color:var(--dim);margin:0 0 22px;max-width:64ch}
-.grid{display:grid;gap:16px}
-.g2{grid-template-columns:repeat(2,1fr)}
-.g3{grid-template-columns:repeat(3,1fr)}
-.g4{grid-template-columns:repeat(4,1fr)}
-@media(max-width:760px){.g2,.g3,.g4{grid-template-columns:1fr 1fr}}
-@media(max-width:520px){.g2,.g3,.g4{grid-template-columns:1fr}}
-.tile{border-radius:12px;padding:32px 24px 36px;display:grid;place-items:center;min-height:200px;position:relative;box-shadow:inset 0 0 0 1px var(--line)}
-.tile.paper{background:#faf7f2;box-shadow:none}
-.tile.ink{background:#141312}
-.tile.raise{background:var(--raise)}
-.tile.orange{background:#ea580c}
-.tile small{position:absolute;left:12px;bottom:10px;font:400 11.5px var(--mono);color:var(--faint)}
-.tile.paper small{color:#8c8780}
-.tile.orange small{color:#fff4eb}
-.tile img{max-width:100%;display:block}
-code{font:400 .9em var(--mono)}
-.big-sw{border-radius:12px;padding:20px;min-height:132px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;cursor:pointer;border:1px solid rgba(127,127,127,.2)}
-.big-sw b{font-weight:600}
-.big-sw code{opacity:.85}
-.type .row{display:grid;grid-template-columns:170px 1fr;gap:20px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--line)}
-.type .row > span{color:var(--faint);font:400 12px var(--mono)}
-@media(max-width:600px){.type .row{grid-template-columns:1fr;gap:4px}}
-.sizes{display:flex;align-items:flex-end;gap:28px;flex-wrap:wrap}
-.sizes figure{margin:0;display:grid;gap:8px;justify-items:center}
-figcaption{font:400 12px var(--mono);color:var(--faint)}
-.clear{position:relative;display:inline-block;padding:44px}
-.clear::before{content:"";position:absolute;inset:0;border:1px dashed #5b9cff;border-radius:6px}
-.clear::after{content:"";position:absolute;inset:44px;border:1px solid rgba(91,156,255,.35)}
-.btab{display:flex;align-items:center;gap:8px;background:#2a2724;color:#f5f3ef;padding:8px 14px;border-radius:8px 8px 0 0;width:240px;font-size:13px}
-.btab.l{background:#eceae6;color:#171717}
-.files{width:100%;border-collapse:collapse}
-.files td{padding:9px 0;border-bottom:1px solid var(--line);vertical-align:top}
-.files td:first-child{width:300px;font-family:var(--mono);font-size:13px}
-.files a{color:var(--text);text-decoration:none}
-.files a:hover{color:var(--ember);text-decoration:underline}
-.toast{position:fixed;right:20px;bottom:20px;background:#ea580c;color:#fff;padding:8px 14px;border-radius:8px;font:500 12px var(--mono);opacity:0;pointer-events:none;transition:opacity .15s}
-.toast.on{opacity:1}
-</style>
-</head>
-<body>
-<div class="wrap">
-<header>
-  <div>
-    <h1>scout brand</h1>
-    <p>Outlier Grid mark, animated sweep-and-snap, monochrome variants, construction, colour, type, and OG card. Generated by <code>scripts/build-brand.mjs</code> · <a href="/">Back to scout</a></p>
-  </div>
-  <img src="scout-wordmark-dark.svg" width="136" alt="scout">
-</header>
-
-<section>
-  <h2>Mark &amp; Lockups</h2>
-  <p class="lede">A Swiss 3×3 precision tile grid where eight cells hold drafting-paper calm and the north-east cell carries Signal Orange — one anomaly isolated cleanly at every scale from 256px down to 16px.</p>
-  <div class="grid g2">
-    <div class="tile ink"><img src="scout-mark.svg" width="168" alt="scout mark on dark"><small>scout-mark.svg · dark</small></div>
-    <div class="tile paper"><img src="scout-mark.svg" width="168" alt="scout mark on paper"><small>scout-mark.svg · paper</small></div>
-    <div class="tile raise"><img src="scout-lockup-dark.svg" width="380" alt="scout lockup dark"><small>scout-lockup-dark.svg</small></div>
-    <div class="tile paper"><img src="scout-lockup-light.svg" width="380" alt="scout lockup light"><small>scout-lockup-light.svg</small></div>
-  </div>
-</section>
-
-<section>
-  <h2>Animated Mark</h2>
-  <p class="lede">The orange outlier slips 10px off-grid, a crisp column scan sweeps left-to-right across the grid, and the tile snaps back into register. Pure GPU <code>translate3d</code> + <code>opacity</code> — zero clipping, zero rotation drift, honors <code>prefers-reduced-motion: reduce</code>.</p>
-  <div class="grid g3">
-    <div class="tile ink"><img src="scout-mark-animated.svg" width="168" alt="scout animated mark dark"><small>scout-mark-animated.svg · dark</small></div>
-    <div class="tile paper"><img src="scout-mark-animated-light.svg" width="168" alt="scout animated mark light"><small>scout-mark-animated-light.svg · light</small></div>
-    <div class="tile ink">
-      <div class="sizes">
-        <figure><img src="scout-mark-animated.svg" width="64" alt=""><figcaption>64px</figcaption></figure>
-        <figure><img src="scout-mark-animated.svg" width="32" alt=""><figcaption>32px</figcaption></figure>
-        <figure><img src="scout-mark-animated.svg" width="16" alt=""><figcaption>16px</figcaption></figure>
-      </div>
-      <small>live scale check</small>
-    </div>
-  </div>
-</section>
-
-<section>
-  <h2>Black &amp; White (Monochrome)</h2>
-  <p class="lede">Single-colour vector geometry where the north-east outlier cell becomes a crisp hollow square — unmistakable in 1-bit print, stickers, and CLI badges.</p>
-  <div class="grid g3">
-    <div class="tile paper"><img src="scout-mark-bw-dark.svg" width="144" alt="scout mono black"><small>scout-mark-bw-dark.svg</small></div>
-    <div class="tile ink"><img src="scout-mark-bw-light.svg" width="144" alt="scout mono white"><small>scout-mark-bw-light.svg</small></div>
-    <div class="tile orange"><img src="scout-mark-bw-light.svg" width="144" alt="scout mono on orange"><small>scout-mark-bw-light.svg on orange</small></div>
-    <div class="tile paper"><img src="scout-mark-solid-dark.svg" width="144" alt="scout solid dark"><small>scout-mark-solid-dark.svg</small></div>
-    <div class="tile ink"><img src="scout-mark-solid-light.svg" width="144" alt="scout solid light"><small>scout-mark-solid-light.svg</small></div>
-    <div class="tile ink"><img src="scout-wordmark-mono-light.svg" width="210" alt="scout mono wordmark"><small>scout-wordmark-mono-light.svg</small></div>
-  </div>
-</section>
-
-<section>
-  <h2>Construction</h2>
-  <p class="lede">Built on a 256 × 256 grid with rx = 56 outer fillets and nine 36 × 36 (rx = 10) tiles on a 52px pitch (16px gutters). Peak animated drift (+10px, -10px) preserves a 12px inner fillet margin.</p>
-  <div class="tile ink" style="padding:18px"><img src="construction.svg" width="840" alt="scout logo construction"></div>
-</section>
-
-<section>
-  <h2>Clear space, sizes &amp; browser tabs</h2>
-  <p class="lede">Keep clear space at least 0.25× mark height. The 3×3 tile module holds crisp visual separation all the way down to 16×16px.</p>
-  <div class="grid g2">
-    <div class="tile ink"><span class="clear"><img src="scout-mark.svg" width="136" alt=""></span></div>
-    <div class="tile ink">
-      <div style="display:grid;gap:28px;justify-items:center">
-        <div class="sizes">
-          <figure><img src="scout-mark.svg" width="96" alt=""><figcaption>96</figcaption></figure>
-          <figure><img src="scout-mark.svg" width="48" alt=""><figcaption>48</figcaption></figure>
-          <figure><img src="scout-mark.svg" width="24" alt=""><figcaption>24</figcaption></figure>
-          <figure><img src="scout-favicon.svg" width="16" alt=""><figcaption>16</figcaption></figure>
-        </div>
-        <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
-          <div class="btab"><img src="scout-favicon.svg" width="16" height="16" alt=""><span>scout — verification</span></div>
-          <div class="btab l"><img src="scout-favicon.svg" width="16" height="16" alt=""><span>scout — verification</span></div>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section>
-  <h2>Colour</h2>
-  <p class="lede">Warm drafting paper paired with deep charcoal ink and high-signal orange. Click any swatch to copy its hex code.</p>
-  <div class="grid g4">
-    <div class="big-sw" data-hex="#ea580c" style="background:#ea580c;color:#fff"><b>Signal Orange</b><code>#ea580c</code></div>
-    <div class="big-sw" data-hex="#fb923c" style="background:#fb923c;color:#141312"><b>Sweep Ember</b><code>#fb923c</code></div>
-    <div class="big-sw" data-hex="#faf7f2" style="background:#faf7f2;color:#141312"><b>Drafting Paper</b><code>#faf7f2</code></div>
-    <div class="big-sw" data-hex="#141312" style="background:#141312;color:#faf7f2"><b>Carbon Ink</b><code>#141312</code></div>
-    <div class="big-sw" data-hex="#ded5c7" style="background:#ded5c7;color:#141312"><b>Hairline Rule</b><code>#ded5c7</code></div>
-    <div class="big-sw" data-hex="#575049" style="background:#575049;color:#faf7f2"><b>Muted Ink</b><code>#575049</code></div>
-    <div class="big-sw" data-hex="#15803d" style="background:#15803d;color:#fff"><b>Invariant Pass</b><code>#15803d</code></div>
-    <div class="big-sw" data-hex="#dc2626" style="background:#dc2626;color:#fff"><b>Invariant Fail</b><code>#dc2626</code></div>
-  </div>
-</section>
-
-<section class="type">
-  <h2>Typography</h2>
-  <p class="lede">Google Sans Flex for UI copy and headings; Google Sans Mono for layer IDs, finding receipts, and latency metrics.</p>
-  <div class="row"><span>Display · 36/1.08</span><div style="font-size:34px;font-weight:600;letter-spacing:-.03em;line-height:1.1">Catch bugs, races &amp; leaks in one sweep.</div></div>
-  <div class="row"><span>Body · 15/1.6</span><div style="font-size:15px;color:var(--dim)">Run 19 built-in verification layers across 4 planes — runtime browser, frontier DST/multi-tab, formal Spock/TLA+, static Semguard, and git-diff @mutant.</div></div>
-  <div class="row"><span>Mono · 13/1.5</span><div style="font:500 13px/1.5 var(--mono);color:var(--ember)">layers: a11y:wcag:0/3ms  sec:taint:3/6ms  chaos:race:3/2294ms  mutate:diff:1/730ms</div></div>
-</section>
-
-<section>
-  <h2>Social / OG Card</h2>
-  <p class="lede">1200 × 630 vector Open Graph card using the Outlier Grid mark.</p>
-  <div class="tile raise" style="padding:18px"><img src="scout-og.svg" alt="scout OG social card" style="border-radius:8px;width:100%"></div>
-</section>
-
-<section style="border-bottom:none">
-  <h2>Assets</h2>
-  <table class="files">
-    ${Object.keys(files)
-      .map(
-        (name) =>
-          `<tr><td><a href="${name}" download>${name}</a></td><td style="color:var(--dim)">${name.includes("animated") ? "Animated SVG vector asset (pure CSS translate3d + opacity, reduced-motion safe)" : "SVG vector asset"}</td></tr>`
-      )
-      .join("\n    ")}
-  </table>
-</section>
-</div>
-<div class="toast" id="toast">Copied</div>
-<script>
-const toast = document.getElementById("toast");
-let timer;
-for (const el of document.querySelectorAll("[data-hex]")) {
-  el.addEventListener("click", () => {
-    const hex = el.getAttribute("data-hex");
-    if (navigator.clipboard && hex) navigator.clipboard.writeText(hex).catch(() => {});
-    toast.textContent = "Copied " + hex;
-    toast.classList.add("on");
-    clearTimeout(timer);
-    timer = setTimeout(() => toast.classList.remove("on"), 1200);
-  });
-}
-</script>
-</body>
-</html>
-`
-
-writeFileSync(path.join(OUT, "index.html"), brandHtml)
-console.log(`Generated ${Object.keys(files).length + 1} brand files in client/public/brand/`)
+console.log(`Generated ${Object.keys(files).length} Sol-inspired brand files in client/public/brand/`)

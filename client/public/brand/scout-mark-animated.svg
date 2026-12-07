@@ -1,29 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
   <style>
     .t {
-      animation: scout-scan 4.6s cubic-bezier(0.4, 0, 0.2, 1) infinite both;
+      animation: scout-scan 4.8s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
     }
     .c2 { animation-delay: 0.16s; }
     .c3 { animation-delay: 0.32s; }
     .o {
-      animation: scout-snap 4.6s infinite both;
+      animation: scout-snap 4.8s infinite both;
       will-change: transform;
     }
     @keyframes scout-scan {
       0%, 48% { opacity: 1; }
-      54% { opacity: 0.32; }
+      54% { opacity: 0.3; }
       62%, 100% { opacity: 1; }
     }
     @keyframes scout-snap {
       0%, 38% {
         transform: translate3d(0, 0, 0);
-        animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+        animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
       }
-      47%, 68% {
+      48%, 68% {
         transform: translate3d(10px, -10px, 0);
-        animation-timing-function: cubic-bezier(0.34, 1.32, 0.56, 1);
+        animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
       }
-      77%, 100% {
+      78%, 100% {
         transform: translate3d(0, 0, 0);
       }
     }
@@ -31,8 +31,8 @@
       .t, .o { animation: none; }
     }
   </style>
-  <rect x="16" y="16" width="224" height="224" rx="56" fill="#141312"/>
-  <g fill="#faf7f2">
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="#141414" stroke="rgba(251,254,249,0.12)" stroke-width="4"/>
+  <g fill="#fbfef9">
     <rect class="t" x="58" y="58" width="36" height="36" rx="10"/>
     <rect class="t" x="58" y="110" width="36" height="36" rx="10"/>
     <rect class="t" x="58" y="162" width="36" height="36" rx="10"/>
@@ -42,5 +42,5 @@
     <rect class="t c3" x="162" y="110" width="36" height="36" rx="10"/>
     <rect class="t c3" x="162" y="162" width="36" height="36" rx="10"/>
   </g>
-  <rect class="o" x="162" y="58" width="36" height="36" rx="10" fill="#ea580c"/>
+  <rect class="o" x="162" y="58" width="36" height="36" rx="10" fill="#e85d24"/>
 </svg>

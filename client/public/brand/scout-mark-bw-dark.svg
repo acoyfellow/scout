@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
-  <rect x="20" y="20" width="216" height="216" rx="52" stroke="#141312" stroke-width="12"/>
-  <g fill="#141312">
+  <rect x="20" y="20" width="216" height="216" rx="52" stroke="#141414" stroke-width="12"/>
+  <g fill="#141414">
     <rect x="58" y="58" width="36" height="36" rx="10"/>
     <rect x="58" y="110" width="36" height="36" rx="10"/>
     <rect x="58" y="162" width="36" height="36" rx="10"/>
@@ -10,5 +10,5 @@
     <rect x="162" y="110" width="36" height="36" rx="10"/>
     <rect x="162" y="162" width="36" height="36" rx="10"/>
   </g>
-  <rect x="166" y="62" width="28" height="28" rx="7" stroke="#141312" stroke-width="8"/>
+  <rect x="166" y="62" width="28" height="28" rx="7" stroke="#141414" stroke-width="8"/>
 </svg>

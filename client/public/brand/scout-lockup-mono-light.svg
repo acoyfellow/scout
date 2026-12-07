@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 80" fill="none">
+  <g transform="translate(8, 8)">
+    <rect width="64" height="64" rx="16" fill="#fbfef9"/>
+    <g fill="#141414">
+      <rect x="12" y="14" width="12" height="12" rx="3"/>
+      <rect x="12" y="29" width="12" height="12" rx="3"/>
+      <rect x="12" y="44" width="12" height="12" rx="3"/>
+      <rect x="28" y="14" width="12" height="12" rx="3"/>
+      <rect x="28" y="29" width="12" height="12" rx="3"/>
+      <rect x="28" y="44" width="12" height="12" rx="3"/>
+      <rect x="44" y="29" width="12" height="12" rx="3"/>
+      <rect x="44" y="44" width="12" height="12" rx="3"/>
+    </g>
+    <rect x="44" y="14" width="12" height="12" rx="3" stroke="#141414" stroke-width="2.5"/>
+  </g>
+  <text x="90" y="54" fill="#fbfef9" font-family="'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif" font-size="44" font-weight="400" letter-spacing="-1.4">scout</text>
+</svg>

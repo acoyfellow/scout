@@ -80,38 +80,41 @@ mountScoutDiagnostics({
 })`
 
 const renderHero = (h: H, model: ScoutModelType) =>
-  h.section.class("mx-auto max-w-3xl pt-8 pb-6 text-center sm:pt-12 sm:pb-8").children(
-    h.h2.class("text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.035em] text-[#1a1614] sm:text-[44px]").children(
-      "Catch UI bugs, leaks & slow paths in one sweep."
+  h.section.class("mx-auto max-w-3xl pt-14 pb-10 text-center sm:pt-20 sm:pb-12").children(
+    h.span
+      .class("inline-flex items-center rounded-full bg-[rgba(116,116,116,0.30)] px-3.5 py-1.5 text-[13px] leading-none text-[#fbfef9]")
+      .children("Browser Verification Engine"),
+    h.h2.class("mt-6 text-balance text-4xl font-normal leading-[1.06] tracking-[-0.03em] text-[#fbfef9] sm:text-[60px]").children(
+      "Paste any URL. Read the receipt."
     ),
-    h.p.class("mx-auto mt-3 max-w-xl text-balance text-sm leading-relaxed text-[#575049] sm:text-base").children(
-      "Point Scout at any URL or PR preview. One run sweeps 19 layers across runtime browser, frontier DST/multi-tab, formal Spock/TLA+, Semguard, and @mutant."
+    h.p.class("mx-auto mt-5 max-w-xl text-balance text-base leading-relaxed text-[#858585]").children(
+      "One Cloudflare Worker runs Browser Rendering across eight passive checks, caches the receipt in R2, and shows every measured layer."
     ),
     h.form
       .on("submit", () => ScoutMessage.SubmittedPublicScan())
-      .class("mx-auto mt-6 flex max-w-xl flex-col gap-2 rounded-2xl border border-[#dfd6c7] bg-white p-2 shadow-sm sm:flex-row sm:items-center")
+      .class("mx-auto mt-8 flex max-w-xl flex-col gap-2 rounded-full border border-[#2e2e2e] bg-[#1e1e1e] p-2 sm:flex-row sm:items-center")
       .children(
         h.input
           .attr("type", "text")
-          .attr("placeholder", "Scan any live URL (e.g. https://linear.app)")
+          .attr("placeholder", "Scan any live URL (e.g. linear.app)")
           .attr("aria-label", "Public website URL to scan")
           .attr("data-testid", "public-scan-input")
           .prop("value", model.scanInput)
           .on("input", (p) => ScoutMessage.ChangedScanInput({ value: p.value }))
-          .class("min-w-0 flex-1 bg-transparent px-3 py-2 font-mono text-xs text-[#1a1614] outline-none placeholder:text-[#78716c]"),
+          .class("min-w-0 flex-1 bg-transparent px-4 py-2 text-sm text-[#fbfef9] outline-none placeholder:text-[#858585]"),
         h.button
           .attr("type", "submit")
           .attr("data-testid", "public-scan-submit")
           .prop("disabled", model.scanBusy)
           .class(
-            "cursor-pointer whitespace-nowrap rounded-xl bg-[#1a1614] px-4 py-2.5 font-mono text-xs font-semibold text-[#faf7f2] transition hover:bg-[#c2410c] disabled:opacity-60"
+            "cursor-pointer whitespace-nowrap rounded-full bg-[#fbfef9] px-5 py-2.5 text-sm font-medium text-[#141414] transition hover:opacity-85 disabled:opacity-60"
           )
-          .children(model.scanBusy ? "Scanning live..." : "Scan URL ->")
+          .children(model.scanBusy ? "Scanning..." : "Scan URL")
       ),
     model.scanError
-      ? h.p.class("mt-2 font-mono text-xs text-[#b91c1c]").children(model.scanError)
-      : h.p.class("mt-2 font-mono text-[11px] text-[#6e645b]").children(
-          "Read-only passive sweep · cached shareable report + screenshot at /r/<host>"
+      ? h.p.class("mt-3 text-sm text-[#e85d24]").children(model.scanError)
+      : h.p.class("mt-3 text-[13px] text-[#858585]").children(
+          "Read-only passive sweep · cached report + screenshot at /r/<host>"
         )
   )
 
@@ -134,16 +137,16 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
 
   return h.section
     .attr("id", "demo")
-    .class("mx-auto max-w-3xl overflow-hidden rounded-2xl border border-[#dfd6c7] bg-white shadow-[0_14px_42px_-24px_rgba(26,22,20,0.24)]")
+    .class("mx-auto max-w-3xl overflow-hidden rounded-[24px] border border-[#2e2e2e] bg-[#1e1e1e] shadow-[0_14px_42px_-24px_rgba(26,22,20,0.24)]")
     .children(
-      h.div.class("flex flex-wrap items-center justify-between gap-3 border-b border-[#e5ddd0] bg-[#1a1614] px-5 py-3 text-white").children(
+      h.div.class("flex flex-wrap items-center justify-between gap-3 border-b border-[#2e2e2e] bg-[#fbfef9] px-5 py-3 text-white").children(
         h.div.class("flex min-w-0 items-center gap-2.5 font-mono text-xs").children(
-          h.span.class("rounded bg-[#c2410c] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white").children("Scout"),
+          h.span.class("rounded bg-[#e85d24] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white").children("Scout"),
           h.span.class("truncate text-[#d6d3d1]").children("inspecting target preview"),
           h.span
             .class(
               `rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                activeBugs === 0 ? "bg-[#166534]/40 text-[#86efac]" : "bg-[#ea580c]/25 text-[#fdba74]"
+                activeBugs === 0 ? "bg-[#166534]/40 text-[#86efac]" : "bg-[#e85d24]/25 text-[#fdba74]"
               }`
             )
             .children(activeBugs === 0 ? "0 bugs" : `${activeBugs} bugs planted`)
@@ -162,7 +165,7 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
             .attr("data-testid", "run-sweep")
             .on("click", ScoutMessage.ClickedRunSweep())
             .class(
-              "cursor-pointer rounded-lg bg-[#c2410c] px-4 py-1.5 font-mono text-xs font-semibold text-white shadow-sm transition hover:bg-[#9a3412]"
+              "cursor-pointer rounded-lg bg-[#e85d24] px-4 py-1.5 font-mono text-xs font-medium text-white  transition hover:bg-[#9a3412]"
             )
             .children(model.isRunningSweep ? "Running Scout..." : "▶ Run Scout")
         )
@@ -170,9 +173,9 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
       model.liveBanner
         ? h.div
             .attr("data-testid", "live-banner")
-            .class("flex items-center gap-2 border-b border-[#fed7aa] bg-[#fff7ed] px-5 py-2 font-mono text-[11px] text-[#9a3412]")
+            .class("flex items-center gap-2 border-b border-[#e85d24]/35 bg-[#221914] px-5 py-2 font-mono text-[11px] text-[#f59e7a]")
             .children(
-              h.span.class("inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#ea580c]").children(),
+              h.span.class("inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#e85d24]").children(),
               h.span.class("truncate").children(model.liveBanner)
             )
         : h.span.class("hidden").children(),
@@ -191,35 +194,35 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
               .class(
                 `cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
                   !active
-                    ? "border-[#e5ddd0] bg-[#faf7f2] text-[#575049]"
+                    ? "border-[#2e2e2e] bg-[#141414] text-[#858585]"
                     : t && t.findingsCount > 0
-                      ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
+                      ? "border-[#e85d24]/40 bg-[#241614] text-[#e85d24]"
                       : t
-                        ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]"
-                        : "border-[#1a1614] bg-[#1a1614] text-white"
+                        ? "border-[#fbfef9]/15 bg-[#1a221d] text-[#fbfef9]"
+                        : "border-[#1a1614] bg-[#fbfef9] text-white"
                 }`
               )
               .children(`${active ? "●" : "○"} ${layerId}${badge}`)
           })
         ),
         !hasRun
-          ? h.div.class("font-mono text-[11px] text-[#78716c]").children(
+          ? h.div.class("font-mono text-[11px] text-[#858585]").children(
               "Try Acme Cloud above or hit ▶ Run Scout to watch all 6 layers attack this target site live."
             )
           : model.sweepFindings.length === 0
             ? h.div
                 .attr("data-testid", "sweep-pass")
-                .class("flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-4 font-mono text-xs text-[#166534]")
+                .class("flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#fbfef9]/15 bg-[#1a221d] px-4 py-4 font-mono text-xs text-[#fbfef9]")
                 .children(
                   h.span.children(
                     `PASS — 0 findings across ${model.sweepTimings.length} layers (${model.sweepDurationMs}ms).`
                   ),
-                  h.span.class("text-[11px] text-[#15803d]").children(
+                  h.span.class("text-[11px] text-[#fbfef9]").children(
                     `${model.sweepStatesExplored} live states · ${model.sweepWasmStates} TLA+ states`
                   )
                 )
             : h.div.class("space-y-2.5").children(
-                h.div.class("flex items-center justify-between font-mono text-[11px] text-[#78716c]").children(
+                h.div.class("flex items-center justify-between font-mono text-[11px] text-[#858585]").children(
                   h.span.children(
                     `${model.sweepFindings.length} findings ranked by impact (${bugCount} bugs · ${perfCount} perf)`
                   ),
@@ -231,7 +234,7 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
                     .key(f.id)
                     .class(
                       `rounded-xl border p-3.5 font-mono text-[11px] ${
-                        isCrit ? "border-[#fca5a5] bg-[#fef2f2]/70" : "border-[#efe8dc] bg-[#faf7f2]/70"
+                        isCrit ? "border-[#fca5a5] bg-[#241614]/70" : "border-[#2a2a2a] bg-[#141414]/70"
                       }`
                     )
                     .children(
@@ -240,21 +243,21 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
                           h.div.class("flex flex-wrap items-center gap-1.5").children(
                             h.span
                               .class(
-                                `rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                                `rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${
                                   isCrit
                                     ? "bg-[#b91c1c] text-white"
                                     : f.kind === "bug"
-                                      ? "bg-[#fee2e2] text-[#b91c1c]"
-                                      : "bg-[#ffedd5] text-[#9a3412]"
+                                      ? "bg-[#fee2e2] text-[#e85d24]"
+                                      : "bg-[#ffedd5] text-[#f59e7a]"
                                 }`
                               )
                               .children(`${f.severity}/${f.kind}`),
-                            h.span.class("font-semibold text-[#c2410c]").children(f.layer),
+                            h.span.class("font-medium text-[#e85d24]").children(f.layer),
                             h.span.class("text-[10px] text-[#8a7f74]").children(`score=${f.impactScore}`)
                           ),
-                          h.div.class("font-semibold text-[#1a1614]").children(f.title),
-                          h.div.class("break-words text-[10.5px] text-[#575049]").children(`where: ${f.attribution}`),
-                          h.div.class("break-words text-[10.5px] text-[#78716c]").children(`why: ${f.detail}`),
+                          h.div.class("font-medium text-[#fbfef9]").children(f.title),
+                          h.div.class("break-words text-[10.5px] text-[#858585]").children(`where: ${f.attribution}`),
+                          h.div.class("break-words text-[10.5px] text-[#858585]").children(`why: ${f.detail}`),
                           h.div.class("text-[10px] text-[#8a7f74]").children(`check: scout verify ${f.id}`)
                         ),
                         f.fixBug
@@ -263,7 +266,7 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
                               .attr("data-testid", `fix-sweep-${f.fixBug}`)
                               .on("click", ScoutMessage.ClickedFixSweepFinding({ bug: f.fixBug }))
                               .class(
-                                "shrink-0 cursor-pointer rounded-lg bg-[#1a1614] px-3 py-1.5 text-[11px] font-medium text-white transition hover:bg-[#332c28]"
+                                "shrink-0 cursor-pointer rounded-lg bg-[#fbfef9] px-3 py-1.5 text-[11px] font-medium text-white transition hover:bg-[#332c28]"
                               )
                               .children("Fix & verify")
                           : h.span.class("hidden").children()
@@ -272,20 +275,20 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
                 })
               )
       ),
-      h.div.class("border-t border-[#efe8dc] bg-[#fcfaf7] px-5 py-3").children(
+      h.div.class("border-t border-[#2a2a2a] bg-[#fcfaf7] px-5 py-3").children(
         h.div.class("flex flex-wrap items-center justify-between gap-3 font-mono text-[11px]").children(
           h.div.class("flex flex-wrap items-center gap-4").children(
             h.button
               .attr("type", "button")
               .attr("data-testid", "toggle-bug-drawer")
               .on("click", ScoutMessage.ToggledDisclosure({ panel: "bugs" }))
-              .class("cursor-pointer py-1.5 text-[#575049] transition hover:text-[#1a1614]")
+              .class("cursor-pointer py-1.5 text-[#858585] transition hover:text-[#fbfef9]")
               .children(model.showBugDrawer ? `Planted bugs (${activeBugs}/7) ▴` : `Planted bugs (${activeBugs}/7) ▾`),
             h.button
               .attr("type", "button")
               .attr("data-testid", "toggle-wire-drawer")
               .on("click", ScoutMessage.ToggledDisclosure({ panel: "wire" }))
-              .class("cursor-pointer py-1.5 text-[#575049] transition hover:text-[#1a1614]")
+              .class("cursor-pointer py-1.5 text-[#858585] transition hover:text-[#fbfef9]")
               .children(
                 model.showWireDrawer
                   ? `WebMCP wire (${model.wireCallCount}) ▴`
@@ -295,7 +298,7 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
           h.span.class("text-[10.5px] text-[#8a7f74]").children("CLI adds native Spock + Semguard")
         ),
         model.showBugDrawer
-          ? h.div.class("mt-3 flex flex-wrap gap-1.5 border-t border-[#efe8dc] pt-3").children(
+          ? h.div.class("mt-3 flex flex-wrap gap-1.5 border-t border-[#2a2a2a] pt-3").children(
               ...(
                 [
                   ["silentPayload", "Silent payload", model.bugSilentPayload],
@@ -314,8 +317,8 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
                   .class(
                     `cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
                       on
-                        ? "border-[#fed7aa] bg-[#fff7ed] text-[#c2410c]"
-                        : "border-[#e5ddd0] bg-white text-[#78716c]"
+                        ? "border-[#e85d24]/35 bg-[#221914] text-[#e85d24]"
+                        : "border-[#2e2e2e] bg-[#1e1e1e] text-[#858585]"
                     }`
                   )
                   .children(`${on ? "●" : "○"} ${label}`)
@@ -323,21 +326,21 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
             )
           : h.span.class("hidden").children(),
         model.showWireDrawer
-          ? h.div.class("mt-3 border-t border-[#efe8dc] pt-3").children(
+          ? h.div.class("mt-3 border-t border-[#2a2a2a] pt-3").children(
               model.wireLogs.length === 0
                 ? h.div.class("font-mono text-[11px] text-[#8a7f74]").children("Hit ▶ Run Scout to stream live WebMCP tool calls.")
                 : h.div
-                    .class("max-h-[160px] space-y-1 overflow-auto rounded-xl bg-[#141312] p-3 font-mono text-[10.5px] leading-5")
+                    .class("max-h-[160px] space-y-1 overflow-auto rounded-xl bg-[#000000] p-3 font-mono text-[10.5px] leading-5")
                     .children(
                       ...model.wireLogs.slice(0, 12).map((row) =>
-                        h.div.key(String(row.id)).class("flex flex-wrap items-center gap-2 text-[#faf7f2]").children(
+                        h.div.key(String(row.id)).class("flex flex-wrap items-center gap-2 text-[#141414]").children(
                           h.span.class("text-[#fdba74]").children(row.tool),
                           h.span.class("truncate text-[#a8a29e]").children(row.inputSummary),
                           h.span.class("text-[#86efac]").children(`→ ${row.outputSummary}`),
                           row.redacted
                             ? h.span.class("rounded bg-[#dc2626]/25 px-1.5 text-[9.5px] text-[#fca5a5]").children("[REDACTED]")
                             : h.span.class("hidden").children(),
-                          h.span.class("ml-auto text-[#78716c]").children(`${row.durationMs}ms`)
+                          h.span.class("ml-auto text-[#858585]").children(`${row.durationMs}ms`)
                         )
                       )
                     )
@@ -358,12 +361,12 @@ const renderConnectAgentCard = (h: H, model: ScoutModelType) => {
 
   return h.section
     .attr("id", "connect")
-    .class("mx-auto max-w-3xl overflow-hidden rounded-2xl border border-[#e5ddd0] bg-white")
+    .class("mx-auto max-w-3xl overflow-hidden rounded-[24px] border border-[#2e2e2e] bg-[#1e1e1e]")
     .children(
-      h.div.class("border-b border-[#efe8dc] bg-[#fcfaf7] px-5 py-3.5").children(
+      h.div.class("border-b border-[#2a2a2a] bg-[#fcfaf7] px-5 py-3.5").children(
         h.div.class("flex flex-wrap items-center justify-between gap-3").children(
-          h.h3.class("text-sm font-semibold text-[#1a1614]").children("Connect an agent"),
-          h.div.class("inline-flex flex-wrap rounded-lg border border-[#e5ddd0] bg-white p-0.5 font-mono text-[11px]").children(
+          h.h3.class("text-sm font-medium text-[#fbfef9]").children("Connect an agent"),
+          h.div.class("inline-flex flex-wrap rounded-lg border border-[#2e2e2e] bg-[#1e1e1e] p-0.5 font-mono text-[11px]").children(
             ...tabs.map((t) =>
               h.button
                 .key(t.id)
@@ -373,17 +376,17 @@ const renderConnectAgentCard = (h: H, model: ScoutModelType) => {
                 .class(
                   `cursor-pointer rounded-md px-2.5 py-1 transition ${
                     model.connectTab === t.id
-                      ? "bg-[#1a1614] font-medium text-white"
-                      : "text-[#575049] hover:text-[#1a1614]"
+                      ? "bg-[#fbfef9] font-medium text-white"
+                      : "text-[#858585] hover:text-[#fbfef9]"
                   }`
                 )
                 .children(t.label)
             )
           )
         ),
-        h.p.class("mt-1.5 font-mono text-[11px] text-[#78716c]").children(current.subtitle)
+        h.p.class("mt-1.5 font-mono text-[11px] text-[#858585]").children(current.subtitle)
       ),
-      h.div.class("bg-[#141312]").children(
+      h.div.class("bg-[#000000]").children(
         h.div.class("flex items-center justify-between border-b border-[#24201e] px-4 py-2 font-mono text-[10.5px]").children(
           h.span.class("text-[#8a7f74]").children(
             current.id === "mcp" ? "mcp.json" : current.id === "cli" ? "shell" : current.id === "skill" ? "agent skill" : "auth"
@@ -398,25 +401,25 @@ const renderConnectAgentCard = (h: H, model: ScoutModelType) => {
             .children(model.copiedKey === `connect-${current.id}` ? "Copied" : "Copy")
         ),
         h.pre
-          .class("min-h-[156px] overflow-x-auto px-4 py-3.5 font-mono text-xs leading-6 text-[#faf7f2]")
+          .class("min-h-[156px] overflow-x-auto px-4 py-3.5 font-mono text-xs leading-6 text-[#141414]")
           .children(...(current.lang === "json" ? renderTokens(h, tokenizeJson(current.code)) : [current.code]))
       ),
-      h.div.class("grid gap-3 border-t border-[#efe8dc] bg-[#fcfaf7] px-5 py-3.5 font-mono text-[11px] sm:grid-cols-4").children(
+      h.div.class("grid gap-3 border-t border-[#2a2a2a] bg-[#fcfaf7] px-5 py-3.5 font-mono text-[11px] sm:grid-cols-4").children(
         h.div.children(
           h.div.class("text-[10px] uppercase tracking-wider text-[#8a7f74]").children("Output"),
-          h.div.class("mt-0.5 text-[#1a1614]").children("--agent · --json")
+          h.div.class("mt-0.5 text-[#fbfef9]").children("--agent · --json")
         ),
         h.div.children(
           h.div.class("text-[10px] uppercase tracking-wider text-[#8a7f74]").children("Exit codes"),
-          h.div.class("mt-0.5 text-[#1a1614]").children("0 ok · 1 bug · 2 auth")
+          h.div.class("mt-0.5 text-[#fbfef9]").children("0 ok · 1 bug · 2 auth")
         ),
         h.div.children(
           h.div.class("text-[10px] uppercase tracking-wider text-[#8a7f74]").children("Receipts"),
-          h.div.class("mt-0.5 text-[#1a1614]").children(".scout/findings/*.json")
+          h.div.class("mt-0.5 text-[#fbfef9]").children(".scout/findings/*.json")
         ),
         h.div.children(
           h.div.class("text-[10px] uppercase tracking-wider text-[#8a7f74]").children("Layers"),
-          h.div.class("mt-0.5 text-[#1a1614]").children("15 built-in + custom")
+          h.div.class("mt-0.5 text-[#fbfef9]").children("15 built-in + custom")
         )
       )
     )
@@ -441,46 +444,46 @@ const renderWorkflow = (h: H) => {
     }
   ]
 
-  return h.section.class("grid gap-8 border-t border-[#e5ddd0] py-10 md:grid-cols-3").children(
+  return h.section.class("grid gap-8 border-t border-[#2e2e2e] py-10 md:grid-cols-3").children(
     ...steps.map((s) =>
       h.div.key(s.num).class("space-y-1.5").children(
-        h.div.class("font-mono text-xs text-[#c2410c]").children(s.num),
-        h.h3.class("text-sm font-semibold text-[#1a1614]").children(s.title),
-        h.p.class("text-sm leading-relaxed text-[#78716c]").children(s.body)
+        h.div.class("font-mono text-xs text-[#e85d24]").children(s.num),
+        h.h3.class("text-sm font-medium text-[#fbfef9]").children(s.title),
+        h.p.class("text-sm leading-relaxed text-[#858585]").children(s.body)
       )
     )
   )
 }
 
 const renderFooterDrawer = (h: H, model: ScoutModelType) =>
-  h.footer.class("border-t border-[#ebe3d7] pt-5").children(
+  h.footer.class("border-t border-[#2a2a2a] pt-5").children(
     h.div.class("flex flex-wrap items-center justify-between gap-3 font-mono text-xs").children(
       h.button
         .attr("type", "button")
         .on("click", ScoutMessage.ToggledDisclosure({ panel: "sdk" }))
-        .class("cursor-pointer py-1.5 text-[#575049] transition hover:text-[#1a1614]")
+        .class("cursor-pointer py-1.5 text-[#858585] transition hover:text-[#fbfef9]")
         .children(model.showSdkDrawer ? "Drop-in SDK ▴" : "Drop-in SDK ▾"),
       model.showSdkDrawer
         ? h.button
             .attr("type", "button")
             .on("click", ScoutMessage.ClickedCopy({ key: "sdk", text: DROP_IN_SNIPPET }))
-            .class("cursor-pointer py-1.5 text-[#575049] transition hover:text-[#1a1614]")
+            .class("cursor-pointer py-1.5 text-[#858585] transition hover:text-[#fbfef9]")
             .children(model.copiedKey === "sdk" ? "Copied" : "Copy")
         : h.button
             .attr("type", "button")
             .on("click", ScoutMessage.SwitchedPageView({ view: "docs" }))
-            .class("cursor-pointer py-1.5 text-[#c2410c] transition hover:underline")
+            .class("cursor-pointer py-1.5 text-[#e85d24] transition hover:underline")
             .children("Read the docs →")
     ),
     model.showSdkDrawer
       ? h.pre
-          .class("mt-3 overflow-x-auto rounded-xl bg-[#141312] p-4 font-mono text-xs leading-6 text-[#faf7f2]")
+          .class("mt-3 overflow-x-auto rounded-xl bg-[#000000] p-4 font-mono text-xs leading-6 text-[#141414]")
           .children(...renderTokens(h, tokenizeTs(DROP_IN_SNIPPET)))
       : h.span.class("hidden").children()
   )
 
 const renderDocsCodeBlock = (h: H, block: DocsCodeBlock, copiedKey: string | null) =>
-  h.div.key(block.id).class("overflow-hidden rounded-xl border border-[#2a2623] bg-[#141312]").children(
+  h.div.key(block.id).class("overflow-hidden rounded-xl border border-[#2a2623] bg-[#000000]").children(
     h.div.class("flex items-center justify-between border-b border-[#2a2623] px-3.5 py-2 font-mono text-[11px]").children(
       h.span.class("text-[#a8a29e]").children(block.label),
       h.button
@@ -490,7 +493,7 @@ const renderDocsCodeBlock = (h: H, block: DocsCodeBlock, copiedKey: string | nul
         .children(copiedKey === block.id ? "Copied" : "Copy")
     ),
     h.pre
-      .class("overflow-x-auto p-3.5 font-mono text-[11.5px] leading-6 text-[#faf7f2]")
+      .class("overflow-x-auto p-3.5 font-mono text-[11.5px] leading-6 text-[#141414]")
       .children(
         ...(block.lang === "ts"
           ? renderTokens(h, tokenizeTs(block.code))
@@ -514,19 +517,19 @@ const PLANE_TABS: readonly {
 
 const planeBadgeClass = (plane: string) =>
   plane === "frontier"
-    ? "bg-[#fff4eb] text-[#c2410c] ring-1 ring-[#f4c6a8]"
+    ? "bg-[#fff4eb] text-[#e85d24] ring-1 ring-[#f4c6a8]"
     : plane === "formal"
       ? "bg-[#f3f0ff] text-[#5b21b6] ring-1 ring-[#ddd6fe]"
       : plane === "static"
         ? "bg-[#eff6ff] text-[#1d4ed8] ring-1 ring-[#bfdbfe]"
         : plane === "mutation"
-          ? "bg-[#fef2f2] text-[#b91c1c] ring-1 ring-[#fecaca]"
-          : "bg-[#f5f0e7] text-[#44403c] ring-1 ring-[#e5ddd0]"
+          ? "bg-[#241614] text-[#e85d24] ring-1 ring-[#fecaca]"
+          : "bg-[#f5f0e7] text-[#44403c] ring-1 ring-[#2e2e2e]"
 
 const renderDocsPage = (h: H, model: ScoutModelType) => {
   const docsMod = getLoadedDocs()
   if (!docsMod) {
-    return h.div.class("py-12 text-center font-mono text-xs text-[#78716c]").children("Loading documentation...")
+    return h.div.class("py-12 text-center font-mono text-xs text-[#858585]").children("Loading documentation...")
   }
   const active = docsMod.DOCS_QUADRANTS.find((q) => q.id === model.docsQuadrant) ?? docsMod.DOCS_QUADRANTS[0]!
   const isLayers = active.id === "layers"
@@ -552,7 +555,7 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
   return h.div.class("grid gap-8 lg:grid-cols-[232px_minmax(0,1fr)]").children(
     h.aside.class("space-y-4 lg:sticky lg:top-8 lg:self-start").children(
       h.div.class("space-y-1.5").children(
-        h.div.class("px-3 pb-1 font-mono text-[10.5px] uppercase tracking-wider text-[#6e645b]").children("Documentation"),
+        h.div.class("px-3 pb-1 font-mono text-[10.5px] uppercase tracking-wider text-[#858585]").children("Documentation"),
         ...docsMod.DOCS_QUADRANTS.map((q) =>
           h.button
             .key(q.id)
@@ -562,25 +565,25 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
             .class(
               `block w-full cursor-pointer rounded-xl px-3 py-2 text-left transition ${
                 model.docsQuadrant === q.id
-                  ? "bg-white font-medium text-[#1a1614] ring-1 ring-[#e5ddd0]"
-                  : "text-[#575049] hover:bg-white/60 hover:text-[#1a1614]"
+                  ? "bg-[#1e1e1e] font-medium text-[#fbfef9] ring-1 ring-[#2e2e2e]"
+                  : "text-[#858585] hover:bg-[#1e1e1e]/70 hover:text-[#fbfef9]"
               }`
             )
             .children(
               h.div.class("text-sm").children(q.label),
-              h.div.class("mt-0.5 font-mono text-[10.5px] text-[#6e645b]").children(q.subtitle)
+              h.div.class("mt-0.5 font-mono text-[10.5px] text-[#858585]").children(q.subtitle)
             )
         )
       ),
-      h.div.class("hidden rounded-xl border border-[#ebe3d7] bg-white/70 p-3 lg:block").children(
-        h.div.class("pb-2 font-mono text-[10px] uppercase tracking-wider text-[#6e645b]").children("On this page"),
+      h.div.class("hidden rounded-xl border border-[#2a2a2a] bg-[#1e1e1e]/80 p-3 lg:block").children(
+        h.div.class("pb-2 font-mono text-[10px] uppercase tracking-wider text-[#858585]").children("On this page"),
         h.ul.class("max-h-[46vh] space-y-1 overflow-y-auto pr-1").children(
           ...visibleArticles.map((article) => {
             const meta = layerMetaMap.get(article.id)
             return h.li.key(article.id).children(
               h.a
                 .attr("href", `#${article.id}`)
-                .class("block truncate rounded-md px-2 py-1 font-mono text-[11px] text-[#575049] transition hover:bg-[#f5efe6] hover:text-[#1a1614]")
+                .class("block truncate rounded-md px-2 py-1 font-mono text-[11px] text-[#858585] transition hover:bg-[#262626] hover:text-[#fbfef9]")
                 .children(meta ? meta.layerId : article.title)
             )
           })
@@ -590,16 +593,16 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
         h.button
           .attr("type", "button")
           .on("click", ScoutMessage.SwitchedPageView({ view: "arena" }))
-          .class("cursor-pointer px-3 py-1.5 font-mono text-xs text-[#c2410c] transition hover:text-[#9a3412]")
+          .class("cursor-pointer px-3 py-1.5 font-mono text-xs text-[#e85d24] transition hover:text-[#f59e7a]")
           .children("← Back to demo")
       )
     ),
     h.div.class("min-w-0 space-y-5").children(
-      h.div.class("border-b border-[#ebe3d7] pb-5").children(
-        h.div.class("font-mono text-[11px] uppercase tracking-wider text-[#c2410c]").children(
+      h.div.class("border-b border-[#2a2a2a] pb-5").children(
+        h.div.class("font-mono text-[11px] uppercase tracking-wider text-[#e85d24]").children(
           `${active.label} · ${active.subtitle}`
         ),
-        h.p.class("mt-2 max-w-2xl text-sm leading-6 text-[#575049]").children(active.summary),
+        h.p.class("mt-2 max-w-2xl text-sm leading-6 text-[#858585]").children(active.summary),
         isLayers
           ? h.div.class("mt-4 flex flex-wrap gap-1.5").children(
               ...PLANE_TABS.map((tab) =>
@@ -611,8 +614,8 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
                   .class(
                     `cursor-pointer rounded-lg px-3 py-1.5 font-mono text-xs transition ${
                       model.docsPlaneFilter === tab.id
-                        ? "bg-[#1a1614] font-medium text-[#faf7f2]"
-                        : "bg-white text-[#575049] ring-1 ring-[#e5ddd0] hover:text-[#1a1614]"
+                        ? "bg-[#fbfef9] font-medium text-[#141414]"
+                        : "bg-[#1e1e1e] text-[#858585] ring-1 ring-[#2e2e2e] hover:text-[#fbfef9]"
                     }`
                   )
                   .children(`${tab.label} (${planeCounts[tab.id] ?? 0})`)
@@ -621,24 +624,24 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
           : h.span.class("hidden").children()
       ),
       isLayers
-        ? h.div.class("overflow-x-auto rounded-2xl border border-[#e5ddd0] bg-white").children(
+        ? h.div.class("overflow-x-auto rounded-[24px] border border-[#2e2e2e] bg-[#1e1e1e]").children(
             h.table.class("w-full border-collapse text-left text-xs").children(
-              h.thead.class("bg-[#faf7f2] font-mono text-[10.5px] uppercase tracking-wider text-[#6e645b]").children(
+              h.thead.class("bg-[#141414] font-mono text-[10.5px] uppercase tracking-wider text-[#858585]").children(
                 h.tr.children(
-                  h.th.class("border-b border-[#ebe3d7] px-3.5 py-2.5 font-medium").children("Layer"),
-                  h.th.class("border-b border-[#ebe3d7] px-3.5 py-2.5 font-medium").children("Plane"),
-                  h.th.class("border-b border-[#ebe3d7] px-3.5 py-2.5 font-medium").children("Packs"),
-                  h.th.class("border-b border-[#ebe3d7] px-3.5 py-2.5 font-medium").children("What it catches")
+                  h.th.class("border-b border-[#2a2a2a] px-3.5 py-2.5 font-medium").children("Layer"),
+                  h.th.class("border-b border-[#2a2a2a] px-3.5 py-2.5 font-medium").children("Plane"),
+                  h.th.class("border-b border-[#2a2a2a] px-3.5 py-2.5 font-medium").children("Packs"),
+                  h.th.class("border-b border-[#2a2a2a] px-3.5 py-2.5 font-medium").children("What it catches")
                 )
               ),
-              h.tbody.class("divide-y divide-[#f2ece2]").children(
+              h.tbody.class("divide-y divide-[#242424]").children(
                 ...visibleArticles.map((article) => {
                   const meta = layerMetaMap.get(article.id)
-                  return h.tr.key(`idx-${article.id}`).class("transition hover:bg-[#faf7f2]/70").children(
+                  return h.tr.key(`idx-${article.id}`).class("transition hover:bg-[#141414]/70").children(
                     h.td.class("whitespace-nowrap px-3.5 py-2 font-mono font-medium").children(
                       h.a
                         .attr("href", `#${article.id}`)
-                        .class("text-[#1a1614] underline-offset-2 hover:text-[#c2410c] hover:underline")
+                        .class("text-[#fbfef9] underline-offset-2 hover:text-[#e85d24] hover:underline")
                         .children(meta?.layerId ?? article.id)
                     ),
                     h.td.class("whitespace-nowrap px-3.5 py-2").children(
@@ -646,10 +649,10 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
                         .class(`inline-flex rounded-md px-2 py-0.5 font-mono text-[10.5px] ${planeBadgeClass(meta?.plane ?? "runtime")}`)
                         .children(meta?.planeLabel ?? "Runtime")
                     ),
-                    h.td.class("whitespace-nowrap px-3.5 py-2 font-mono text-[11px] text-[#575049]").children(
+                    h.td.class("whitespace-nowrap px-3.5 py-2 font-mono text-[11px] text-[#858585]").children(
                       meta?.packs.join(", ") ?? ""
                     ),
-                    h.td.class("px-3.5 py-2 text-[#2f2a26]").children(meta?.shortTitle ?? article.title)
+                    h.td.class("px-3.5 py-2 text-[#d4d6d1]").children(meta?.shortTitle ?? article.title)
                   )
                 })
               )
@@ -661,7 +664,7 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
         return h.article
           .key(article.id)
           .attr("id", article.id)
-          .class("scroll-mt-8 space-y-3.5 rounded-2xl border border-[#e5ddd0] bg-white p-5 sm:p-6")
+          .class("scroll-mt-8 space-y-3.5 rounded-[24px] border border-[#2e2e2e] bg-[#1e1e1e] p-5 sm:p-6")
           .children(
             h.div.children(
               meta
@@ -669,44 +672,44 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
                     h.span
                       .class(`inline-flex rounded-md px-2 py-0.5 font-mono text-[10.5px] font-medium ${planeBadgeClass(meta.plane)}`)
                       .children(meta.planeLabel),
-                    h.span.class("font-mono text-sm font-semibold text-[#1a1614]").children(meta.layerId),
+                    h.span.class("font-mono text-sm font-medium text-[#fbfef9]").children(meta.layerId),
                     ...meta.packs.map((pk) =>
                       h.span
                         .key(pk)
-                        .class("rounded-md bg-[#faf7f2] px-1.5 py-0.5 font-mono text-[10.5px] text-[#575049] ring-1 ring-[#ebe3d7]")
+                        .class("rounded-md bg-[#141414] px-1.5 py-0.5 font-mono text-[10.5px] text-[#858585] ring-1 ring-[#2a2a2a]")
                         .children(pk)
                     )
                   )
                 : h.span.class("hidden").children(),
               h.h2
-                .class(`${meta ? "mt-2 text-base" : "text-lg"} font-semibold tracking-tight text-[#1a1614]`)
+                .class(`${meta ? "mt-2 text-base" : "text-lg"} font-medium tracking-tight text-[#fbfef9]`)
                 .children(meta ? meta.shortTitle : article.title),
-              h.p.class("mt-1 text-sm leading-6 text-[#575049]").children(article.lead)
+              h.p.class("mt-1 text-sm leading-6 text-[#858585]").children(article.lead)
             ),
             article.steps
-              ? h.ol.class("space-y-1.5 text-sm leading-6 text-[#2f2a26]").children(
+              ? h.ol.class("space-y-1.5 text-sm leading-6 text-[#d4d6d1]").children(
                   ...article.steps.map((step, i) =>
-                    h.li.key(String(i)).class("rounded-lg bg-[#faf7f2] px-3.5 py-2").children(step)
+                    h.li.key(String(i)).class("rounded-lg bg-[#141414] px-3.5 py-2").children(step)
                   )
                 )
               : h.span.class("hidden").children(),
             article.table
-              ? h.div.class("overflow-x-auto rounded-xl border border-[#efe8dc]").children(
+              ? h.div.class("overflow-x-auto rounded-xl border border-[#2a2a2a]").children(
                   h.table.class("w-full border-collapse text-left text-xs").children(
-                    h.thead.class("bg-[#faf7f2] font-mono text-[11px] text-[#78716c]").children(
+                    h.thead.class("bg-[#141414] font-mono text-[11px] text-[#858585]").children(
                       h.tr.children(
                         ...article.table.headers.map((head) =>
-                          h.th.key(head).class("border-b border-[#efe8dc] px-3.5 py-2.5 font-medium").children(head)
+                          h.th.key(head).class("border-b border-[#2a2a2a] px-3.5 py-2.5 font-medium").children(head)
                         )
                       )
                     ),
-                    h.tbody.class("divide-y divide-[#f2ece2] text-[#2f2a26]").children(
+                    h.tbody.class("divide-y divide-[#242424] text-[#d4d6d1]").children(
                       ...article.table.rows.map((row, idx) =>
                         h.tr.key(String(idx)).children(
                           ...row.map((cell, cIdx) =>
                             h.td
                               .key(String(cIdx))
-                              .class(`px-3.5 py-2.5 align-top ${cIdx === 0 ? "font-mono font-medium text-[#1a1614]" : ""}`)
+                              .class(`px-3.5 py-2.5 align-top ${cIdx === 0 ? "font-mono font-medium text-[#fbfef9]" : ""}`)
                               .children(cell)
                           )
                         )
@@ -721,7 +724,7 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
                 )
               : h.span.class("hidden").children(),
             article.note
-              ? h.div.class("rounded-xl border border-[#fed7aa] bg-[#fff7ed] px-4 py-3 text-xs leading-5 text-[#9a3412]").children(
+              ? h.div.class("rounded-xl border border-[#e85d24]/35 bg-[#221914] px-4 py-3 text-xs leading-5 text-[#f59e7a]").children(
                   article.note
                 )
               : h.span.class("hidden").children()
@@ -735,24 +738,24 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
             ? h.a
                 .attr("href", docsPathForQuadrant(prevQuad.id))
                 .class(
-                  "group flex flex-col items-start rounded-2xl border border-[#e5ddd0] bg-white px-5 py-4 transition hover:border-[#c2410c] hover:bg-[#fffaf5]"
+                  "group flex flex-col items-start rounded-[24px] border border-[#2e2e2e] bg-[#1e1e1e] px-5 py-4 transition hover:border-[#e85d24] hover:bg-[#221914]"
                 )
                 .children(
-                  h.span.class("font-mono text-[11px] uppercase tracking-[0.12em] text-[#78716c]").children("← Previous"),
-                  h.span.class("mt-1 text-sm font-semibold text-[#1a1614] group-hover:text-[#c2410c]").children(prevQuad.label),
-                  h.span.class("mt-0.5 text-xs text-[#6e645b]").children(prevQuad.subtitle)
+                  h.span.class("font-mono text-[11px] uppercase tracking-[0.12em] text-[#858585]").children("← Previous"),
+                  h.span.class("mt-1 text-sm font-medium text-[#fbfef9] group-hover:text-[#e85d24]").children(prevQuad.label),
+                  h.span.class("mt-0.5 text-xs text-[#858585]").children(prevQuad.subtitle)
                 )
             : h.div.class("hidden sm:block").children(),
           nextQuad
             ? h.a
                 .attr("href", docsPathForQuadrant(nextQuad.id))
                 .class(
-                  "group flex flex-col items-end rounded-2xl border border-[#e5ddd0] bg-white px-5 py-4 text-right transition hover:border-[#c2410c] hover:bg-[#fffaf5]"
+                  "group flex flex-col items-end rounded-[24px] border border-[#2e2e2e] bg-[#1e1e1e] px-5 py-4 text-right transition hover:border-[#e85d24] hover:bg-[#221914]"
                 )
                 .children(
-                  h.span.class("font-mono text-[11px] uppercase tracking-[0.12em] text-[#78716c]").children("Next →"),
-                  h.span.class("mt-1 text-sm font-semibold text-[#1a1614] group-hover:text-[#c2410c]").children(nextQuad.label),
-                  h.span.class("mt-0.5 text-xs text-[#6e645b]").children(nextQuad.subtitle)
+                  h.span.class("font-mono text-[11px] uppercase tracking-[0.12em] text-[#858585]").children("Next →"),
+                  h.span.class("mt-1 text-sm font-medium text-[#fbfef9] group-hover:text-[#e85d24]").children(nextQuad.label),
+                  h.span.class("mt-0.5 text-xs text-[#858585]").children(nextQuad.subtitle)
                 )
             : h.div.class("hidden sm:block").children()
         )
@@ -1037,57 +1040,58 @@ const ScoutAppBase = ScoutDef.make({
   },
 
   view: (h, model) =>
-    h.div.class("min-h-screen bg-[#faf7f2] text-[#1a1614]").children(
+    h.div.class("min-h-screen bg-[#141414] text-[#fbfef9]").children(
       h.div.class("mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-10").children(
-        h.header.class("flex items-center justify-between gap-4").children(
-          h.button
-            .attr("type", "button")
-            .on("click", ScoutMessage.SwitchedPageView({ view: "arena" }))
-            .class("flex cursor-pointer items-center gap-2.5 text-left")
-            .children(
-              h.img
-                .attr("src", "/brand/scout-mark-animated.svg")
-                .attr("alt", "scout")
-                .attr("width", "28")
-                .attr("height", "28")
-                .class("rounded-md"),
-              h.h1.class("text-lg font-semibold tracking-[-0.03em] text-[#1a1614]").children("scout")
-            ),
-          h.nav.attr("aria-label", "Primary").class("flex flex-wrap items-center gap-2 font-mono text-xs").children(
-            model.pageView === "docs"
-              ? h.button
-                  .attr("type", "button")
-                  .attr("data-testid", "nav-arena")
-                  .on("click", ScoutMessage.SwitchedPageView({ view: "arena" }))
-                  .class("cursor-pointer px-2 py-1.5 text-[#575049] transition hover:text-[#1a1614]")
-                  .children("Overview")
-              : h.span.class("hidden").children(),
+        h.header.class("sticky top-5 z-30 flex justify-center").children(
+          h.div.class("inline-flex flex-wrap items-center justify-center gap-5 rounded-full border border-[#fbfef9]/12 bg-[#141414]/82 px-4 py-2 backdrop-blur-md").children(
             h.button
               .attr("type", "button")
-              .attr("data-testid", "nav-docs")
-              .on("click", ScoutMessage.SwitchedPageView({ view: "docs" }))
-              .class(
-                `cursor-pointer px-2 py-1.5 transition ${
-                  model.pageView === "docs"
-                    ? "font-semibold text-[#1a1614]"
-                    : "text-[#575049] hover:text-[#1a1614]"
-                }`
-              )
-              .children("Docs"),
-            h.a
-              .attr("href", "/SKILL.md")
-              .class("inline-flex items-center px-2 py-1.5 text-[#575049] transition hover:text-[#1a1614]")
-              .children("SKILL.md"),
-            h.a
-              .attr("href", "/llms.txt")
-              .class("inline-flex items-center px-2 py-1.5 text-[#575049] transition hover:text-[#1a1614]")
-              .children("llms.txt"),
-            h.a
-              .attr("href", "https://github.com/acoyfellow/scout")
-              .attr("target", "_blank")
-              .attr("rel", "noreferrer")
-              .class("inline-flex items-center px-2 py-1.5 text-[#575049] transition hover:text-[#1a1614]")
-              .children("GitHub ↗")
+              .on("click", ScoutMessage.SwitchedPageView({ view: "arena" }))
+              .class("flex cursor-pointer items-center gap-2.5 text-left")
+              .children(
+                h.img
+                  .attr("src", "/brand/scout-mark-animated.svg")
+                  .attr("alt", "scout")
+                  .attr("width", "26")
+                  .attr("height", "26"),
+                h.h1.class("text-[15px] font-medium tracking-[-0.02em] text-[#fbfef9]").children("scout")
+              ),
+            h.nav.attr("aria-label", "Primary").class("flex flex-wrap items-center gap-4 text-[14px]").children(
+              model.pageView === "docs"
+                ? h.button
+                    .attr("type", "button")
+                    .attr("data-testid", "nav-arena")
+                    .on("click", ScoutMessage.SwitchedPageView({ view: "arena" }))
+                    .class("cursor-pointer text-[#858585] transition hover:text-[#fbfef9]")
+                    .children("Overview")
+                : h.span.class("hidden").children(),
+              h.button
+                .attr("type", "button")
+                .attr("data-testid", "nav-docs")
+                .on("click", ScoutMessage.SwitchedPageView({ view: "docs" }))
+                .class(
+                  `cursor-pointer transition ${
+                    model.pageView === "docs"
+                      ? "font-medium text-[#fbfef9]"
+                      : "text-[#858585] hover:text-[#fbfef9]"
+                  }`
+                )
+                .children("Docs"),
+              h.a
+                .attr("href", "/brand/")
+                .class("inline-flex items-center text-[#858585] transition hover:text-[#fbfef9]")
+                .children("Brand"),
+              h.a
+                .attr("href", "/SKILL.md")
+                .class("inline-flex items-center text-[#858585] transition hover:text-[#fbfef9]")
+                .children("SKILL.md"),
+              h.a
+                .attr("href", "https://github.com/acoyfellow/scout")
+                .attr("target", "_blank")
+                .attr("rel", "noreferrer")
+                .class("inline-flex items-center text-[#858585] transition hover:text-[#fbfef9]")
+                .children("GitHub")
+            )
           )
         ),
         model.pageView === "docs"

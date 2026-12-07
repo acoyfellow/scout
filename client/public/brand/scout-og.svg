@@ -1,12 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
-  <rect width="1200" height="630" fill="#faf7f2"/>
-  <g stroke="#ea580c" stroke-opacity="0.07" stroke-width="1">
-    <line x1="0" y1="0" x2="0" y2="630"/><line x1="30" y1="0" x2="30" y2="630"/><line x1="60" y1="0" x2="60" y2="630"/><line x1="90" y1="0" x2="90" y2="630"/><line x1="120" y1="0" x2="120" y2="630"/><line x1="150" y1="0" x2="150" y2="630"/><line x1="180" y1="0" x2="180" y2="630"/><line x1="210" y1="0" x2="210" y2="630"/><line x1="240" y1="0" x2="240" y2="630"/><line x1="270" y1="0" x2="270" y2="630"/><line x1="300" y1="0" x2="300" y2="630"/><line x1="330" y1="0" x2="330" y2="630"/><line x1="360" y1="0" x2="360" y2="630"/><line x1="390" y1="0" x2="390" y2="630"/><line x1="420" y1="0" x2="420" y2="630"/><line x1="450" y1="0" x2="450" y2="630"/><line x1="480" y1="0" x2="480" y2="630"/><line x1="510" y1="0" x2="510" y2="630"/><line x1="540" y1="0" x2="540" y2="630"/><line x1="570" y1="0" x2="570" y2="630"/><line x1="600" y1="0" x2="600" y2="630"/><line x1="630" y1="0" x2="630" y2="630"/><line x1="660" y1="0" x2="660" y2="630"/><line x1="690" y1="0" x2="690" y2="630"/><line x1="720" y1="0" x2="720" y2="630"/><line x1="750" y1="0" x2="750" y2="630"/><line x1="780" y1="0" x2="780" y2="630"/><line x1="810" y1="0" x2="810" y2="630"/><line x1="840" y1="0" x2="840" y2="630"/><line x1="870" y1="0" x2="870" y2="630"/><line x1="900" y1="0" x2="900" y2="630"/><line x1="930" y1="0" x2="930" y2="630"/><line x1="960" y1="0" x2="960" y2="630"/><line x1="990" y1="0" x2="990" y2="630"/><line x1="1020" y1="0" x2="1020" y2="630"/><line x1="1050" y1="0" x2="1050" y2="630"/><line x1="1080" y1="0" x2="1080" y2="630"/><line x1="1110" y1="0" x2="1110" y2="630"/><line x1="1140" y1="0" x2="1140" y2="630"/><line x1="1170" y1="0" x2="1170" y2="630"/><line x1="1200" y1="0" x2="1200" y2="630"/>
-    <line x1="0" y1="0" x2="1200" y2="0"/><line x1="0" y1="30" x2="1200" y2="30"/><line x1="0" y1="60" x2="1200" y2="60"/><line x1="0" y1="90" x2="1200" y2="90"/><line x1="0" y1="120" x2="1200" y2="120"/><line x1="0" y1="150" x2="1200" y2="150"/><line x1="0" y1="180" x2="1200" y2="180"/><line x1="0" y1="210" x2="1200" y2="210"/><line x1="0" y1="240" x2="1200" y2="240"/><line x1="0" y1="270" x2="1200" y2="270"/><line x1="0" y1="300" x2="1200" y2="300"/><line x1="0" y1="330" x2="1200" y2="330"/><line x1="0" y1="360" x2="1200" y2="360"/><line x1="0" y1="390" x2="1200" y2="390"/><line x1="0" y1="420" x2="1200" y2="420"/><line x1="0" y1="450" x2="1200" y2="450"/><line x1="0" y1="480" x2="1200" y2="480"/><line x1="0" y1="510" x2="1200" y2="510"/><line x1="0" y1="540" x2="1200" y2="540"/><line x1="0" y1="570" x2="1200" y2="570"/><line x1="0" y1="600" x2="1200" y2="600"/><line x1="0" y1="630" x2="1200" y2="630"/>
-  </g>
-  <g transform="translate(88 76) scale(0.38)">
-    <rect x="16" y="16" width="224" height="224" rx="56" fill="#141312"/>
-    <g fill="#faf7f2">
+  <rect width="1200" height="630" fill="#141414"/>
+  <g transform="translate(96, 175)">
+    <rect width="248" height="248" rx="60" fill="#1e1e1e" stroke="rgba(251,254,249,0.12)" stroke-width="2"/>
+    <g transform="translate(12, 12) scale(0.875)" fill="#fbfef9">
     <rect x="58" y="58" width="36" height="36" rx="10"/>
     <rect x="58" y="110" width="36" height="36" rx="10"/>
     <rect x="58" y="162" width="36" height="36" rx="10"/>
@@ -16,17 +12,11 @@
     <rect x="162" y="110" width="36" height="36" rx="10"/>
     <rect x="162" y="162" width="36" height="36" rx="10"/>
     </g>
-    <rect x="162" y="58" width="36" height="36" rx="10" fill="#ea580c"/>
+    <rect x="164" y="54" width="32" height="32" rx="9" fill="#e85d24"/>
   </g>
-  <text x="206" y="138" fill="#ea580c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="22" font-weight="600" letter-spacing="3">SCOUT · 4-PLANE AGENT VERIFICATION ENGINE</text>
-  <text x="88" y="256" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">Catch bugs, races &amp; leaks</text>
-  <text x="88" y="330" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">in one sweep.</text>
-  <rect x="88" y="392" width="490" height="152" rx="16" fill="#ffffff" stroke="#ded5c7" stroke-width="2"/>
-  <text x="118" y="432" fill="#575049" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">19 PLUGGABLE LAYERS · 4 PLANES</text>
-  <text x="118" y="488" fill="#1a1614" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="38" font-weight="600">runtime + formal</text>
-  <text x="118" y="524" fill="#575049" font-family="'Google Sans Flex',sans-serif" font-size="18">CDP, a11y, taint, races, Spock, Semguard &amp; @mutant.</text>
-  <rect x="614" y="392" width="498" height="152" rx="16" fill="#fff4eb" stroke="#ea580c" stroke-width="2.5"/>
-  <text x="644" y="432" fill="#c2410c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">FAST VERIFY + SELF-RATCHET</text>
-  <text x="644" y="488" fill="#c2410c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="38" font-weight="600">verify in ~2s</text>
-  <text x="644" y="524" fill="#1a1614" font-family="'Google Sans Flex',sans-serif" font-size="18">Turn fixed runtime bugs into permanent 1ms guards.</text>
+  <rect x="404" y="182" width="166" height="34" rx="17" fill="rgba(116,116,116,0.30)"/>
+  <text x="487" y="204" text-anchor="middle" fill="#fbfef9" font-family="'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif" font-size="14" font-weight="400">Verification Engine</text>
+  <text x="404" y="294" fill="#fbfef9" font-family="'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif" font-size="68" font-weight="400" letter-spacing="-2">scout</text>
+  <text x="404" y="352" fill="#858585" font-family="'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif" font-size="28" font-weight="400">Paste any URL. Read the receipt.</text>
+  <text x="404" y="408" fill="#fbfef9" font-family="'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif" font-size="20" font-weight="400" opacity="0.65">scout.customer0.dev</text>
 </svg>

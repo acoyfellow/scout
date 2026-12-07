@@ -1,5 +1,7 @@
 node_modules/
 .scout/
+.hegel/
+video/out/
 client/dist/
 client/public/everystate.wasm
 .shots/

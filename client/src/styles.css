@@ -1,13 +1,23 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Google Sans Flex", system-ui, -apple-system, sans-serif;
-  --font-mono: "Google Sans Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --font-mono: "DM Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+}
+
+html,
+body {
+  background-color: #141414;
+  color: #fbfef9;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }
 
 .plate-grid {
   background-image:
-    linear-gradient(to right, rgba(234, 88, 12, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(234, 88, 12, 0.06) 1px, transparent 1px);
-  background-size: 20px 20px;
+    linear-gradient(to right, rgba(251, 254, 249, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(251, 254, 249, 0.04) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
