@@ -396,7 +396,7 @@ const renderConnectAgentCard = (h: H, model: ScoutModelType) => {
             .attr("data-testid", "copy-connect")
             .on("click", ScoutMessage.ClickedCopy({ key: `connect-${current.id}`, text: current.code }))
             .class(
-              "cursor-pointer rounded-full bg-white/15 px-3 py-1 text-[var(--ink)] transition hover:bg-white/25"
+              "cursor-pointer rounded-full bg-white/15 px-3 py-1 text-[#fbfef9] transition hover:bg-white/25"
             )
             .children(model.copiedKey === `connect-${current.id}` ? "Copied" : "Copy")
         ),

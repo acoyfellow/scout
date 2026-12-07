@@ -104,7 +104,7 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;1,9..40,400&display=swap" rel="stylesheet" />
   <style>
-    :root{color-scheme:dark;--bg:#141414;--surface:#1e1e1e;--surface-code:#0a0a0a;--ink:#fbfef9;--ink-muted:#a3a3a3;--ink-code:#fbfef9;--glass:rgba(116,116,116,.30);--nav-bg:rgba(20,20,20,.84);--line:rgba(251,254,249,.14);--btn-bg:#fbfef9;--btn-ink:#141414;--outlier:#e85d24;--outlier-text:#ff7a45;--outlier-ink:#fbfef9}
+    :root{color-scheme:dark;--bg:#141414;--surface:#1e1e1e;--surface-code:#0a0a0a;--ink:#fbfef9;--ink-muted:#a3a3a3;--ink-code:#fbfef9;--glass:rgba(116,116,116,.30);--nav-bg:rgba(20,20,20,.84);--line:rgba(251,254,249,.14);--btn-bg:#fbfef9;--btn-ink:#141414;--outlier:#c2410c;--outlier-text:#ff7a45;--outlier-ink:#fbfef9}
     @media(prefers-color-scheme:light){:root:not([data-theme="dark"]){color-scheme:light;--bg:#fbfef9;--surface:#f2f4ef;--surface-code:#141414;--ink:#141414;--ink-muted:#525252;--ink-code:#fbfef9;--glass:rgba(20,20,20,.08);--nav-bg:rgba(251,254,249,.86);--line:rgba(20,20,20,.14);--btn-bg:#141414;--btn-ink:#fbfef9;--outlier:#c2410c;--outlier-text:#c2410c;--outlier-ink:#fbfef9}}
     :root[data-theme="light"]{color-scheme:light;--bg:#fbfef9;--surface:#f2f4ef;--surface-code:#141414;--ink:#141414;--ink-muted:#525252;--ink-code:#fbfef9;--glass:rgba(20,20,20,.08);--nav-bg:rgba(251,254,249,.86);--line:rgba(20,20,20,.14);--btn-bg:#141414;--btn-ink:#fbfef9;--outlier:#c2410c;--outlier-text:#c2410c;--outlier-ink:#fbfef9}
     *{box-sizing:border-box;margin:0;padding:0}

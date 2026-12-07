@@ -409,7 +409,7 @@ const brandHtml = () => `<!doctype html>
       padding: 36px;
     }
     .hero-stage img { width: 176px; height: 176px; }
-    .hero-stage span { font-size: 13px; color: var(--graphite); }
+    .hero-stage span { font-size: 13px; color: #a3a3a3; }
 
     .rules-row {
       margin-top: 48px;
@@ -485,7 +485,9 @@ const brandHtml = () => `<!doctype html>
     .mark-tile.dark { background: var(--void); color: var(--eink); border-color: var(--line); }
     .mark-tile.light { background: #ffffff; color: var(--void); }
     .mark-tile img { max-height: 104px; max-width: 100%; }
-    .mark-cap { width: 100%; display: flex; justify-content: space-between; font-size: 13px; color: var(--graphite); }
+    .mark-cap { width: 100%; display: flex; justify-content: space-between; font-size: 13px; }
+    .mark-tile.dark .mark-cap { color: #a3a3a3; }
+    .mark-tile.light .mark-cap { color: #525252; }
 
     .ui-showcase {
       margin-top: 44px;
@@ -520,7 +522,7 @@ const brandHtml = () => `<!doctype html>
       font-size: 14px;
     }
     .btn-outlier {
-      background: var(--outlier);
+      background: #c2410c;
       color: var(--eink);
       border-radius: 9999px;
       padding: 10px 20px;
@@ -668,7 +670,7 @@ const brandHtml = () => `<!doctype html>
         </div>
         <div class="type-row">
           <div class="type-label">Body</div>
-          <div style="font-size:16px;line-height:1.5;color:#858585">One Cloudflare Worker runs Browser Rendering, caches the receipt in R2, and reports every measured layer without installing anything locally.</div>
+          <div style="font-size:16px;line-height:1.5;color:var(--graphite)">One Cloudflare Worker runs Browser Rendering, caches the receipt in R2, and reports every measured layer without installing anything locally.</div>
           <div class="type-meta">16px / 1.50 / 400</div>
         </div>
         <div class="type-row">

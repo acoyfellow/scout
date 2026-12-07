@@ -20,7 +20,7 @@ export const renderAcmeCloudMock = (
     .attr("style", "background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 16px 16px;")
     .class("border-b border-[#e5ddd0] bg-[#eef2f6] p-4 sm:p-6")
     .children(
-      h.div.class("mb-2 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#64748b]").children(
+      h.div.class("mb-2 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#475569]").children(
         h.span.children("Target site sandbox · isolated preview"),
         h.span.children("interactive mockup")
       ),
