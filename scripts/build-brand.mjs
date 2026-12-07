@@ -507,8 +507,8 @@ const brandHtml = () => `<!doctype html>
     }
     .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     .btn-primary {
-      background: var(--eink);
-      color: var(--void);
+      background: var(--page-ink);
+      color: var(--page-bg);
       border-radius: 9999px;
       padding: 10px 20px;
       font-size: 14px;
@@ -516,7 +516,7 @@ const brandHtml = () => `<!doctype html>
     }
     .btn-glass {
       background: var(--glass);
-      color: var(--eink);
+      color: var(--page-ink);
       border-radius: 9999px;
       padding: 10px 20px;
       font-size: 14px;
