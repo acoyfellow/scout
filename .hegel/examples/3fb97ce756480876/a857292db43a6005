@@ -1,0 +1,1 @@
+packages/scout/src/sim/hegelDriver.ts::Hegel-driven Effectful State Machine Simulator > passes 150 multi-tab + virtual-clock + out-of-order HTTP swarm schedules on clean machine

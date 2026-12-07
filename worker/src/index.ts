@@ -1,7 +1,28 @@
+import { renderBadgeSvg, renderReportHtml } from "./reportPage.ts"
+import { runPublicBrowserScan, type PublicScanReport } from "./scanner.ts"
+import { parsePublicScanUrl } from "./urlGuard.ts"
+
+interface R2ObjectLike {
+  readonly body: ReadableStream
+  readonly text: () => Promise<string>
+  readonly json: <T = unknown>() => Promise<T>
+}
+
+interface R2BucketLike {
+  readonly get: (key: string) => Promise<R2ObjectLike | null>
+  readonly put: (
+    key: string,
+    value: string | Uint8Array | ArrayBuffer,
+    opts?: { readonly httpMetadata?: { readonly contentType?: string } }
+  ) => Promise<void>
+}
+
 interface Env {
   ASSETS: {
     fetch: (request: Request) => Promise<Response>
   }
+  BROWSER?: unknown
+  REPORTS?: R2BucketLike
 }
 
 const CATALOG = [
@@ -15,6 +36,21 @@ const SECURITY_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
   "permissions-policy": "camera=(), microphone=(), geolocation=()"
+}
+
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000
+const REFRESH_COOLDOWN_MS = 15 * 60 * 1000
+const RATE_WINDOW_MS = 10 * 60 * 1000
+const RATE_MAX_SCANS = 8
+const ipHits = new Map<string, number[]>()
+
+const allowFreshScan = (ip: string): boolean => {
+  const now = Date.now()
+  const recent = (ipHits.get(ip) ?? []).filter((ts) => now - ts < RATE_WINDOW_MS)
+  if (recent.length >= RATE_MAX_SCANS) return false
+  recent.push(now)
+  ipHits.set(ip, recent)
+  return true
 }
 
 const withHeaders = (res: Response, extra: Record<string, string> = {}) => {
@@ -34,6 +70,150 @@ export default {
 
     if (url.pathname === "/brand") {
       return Response.redirect(new URL("/brand/", url.origin), 302)
+    }
+
+    if (url.pathname === "/api/scan" && request.method === "POST") {
+      let body: { url?: string; refresh?: boolean }
+      try {
+        body = (await request.json()) as { url?: string; refresh?: boolean }
+      } catch {
+        return Response.json({ error: "Invalid JSON body." }, { status: 400, headers: SECURITY_HEADERS })
+      }
+      const parsed = parsePublicScanUrl(body.url ?? "")
+      if (!parsed.ok) {
+        return Response.json({ error: parsed.reason }, { status: 400, headers: SECURITY_HEADERS })
+      }
+
+      const reportKey = `reports/${parsed.slug}.json`
+      const shotKey = `shots/${parsed.slug}.jpg`
+
+      if (env.REPORTS) {
+        const cachedObj = await env.REPORTS.get(reportKey).catch(() => null)
+        if (cachedObj) {
+          const cached = await cachedObj.json<PublicScanReport>().catch(() => null)
+          if (cached) {
+            const ageMs = Date.now() - Date.parse(cached.scannedAt)
+            const canUseCache = !body.refresh ? ageMs < CACHE_TTL_MS : ageMs < REFRESH_COOLDOWN_MS
+            if (canUseCache) {
+              return Response.json(
+                {
+                  slug: cached.slug,
+                  url: cached.url,
+                  cached: true,
+                  reportUrl: `${url.origin}/r/${encodeURIComponent(cached.slug)}`,
+                  shotUrl: `${url.origin}/r/${encodeURIComponent(cached.slug)}/shot.jpg`,
+                  badgeUrl: `${url.origin}/badge/${encodeURIComponent(cached.slug)}.svg`,
+                  report: cached
+                },
+                { headers: SECURITY_HEADERS }
+              )
+            }
+          }
+        }
+      }
+
+      if (!env.BROWSER) {
+        return Response.json({ error: "Browser Rendering binding not configured." }, { status: 503, headers: SECURITY_HEADERS })
+      }
+
+      const ip = request.headers.get("cf-connecting-ip") ?? "anon"
+      if (!allowFreshScan(ip)) {
+        return Response.json(
+          { error: "Rate limit reached (8 fresh scans per 10 minutes). Cached reports remain unlimited." },
+          { status: 429, headers: SECURITY_HEADERS }
+        )
+      }
+
+      try {
+        const { report, screenshot } = await runPublicBrowserScan(env.BROWSER, parsed)
+        if (env.REPORTS) {
+          await Promise.all([
+            env.REPORTS.put(reportKey, JSON.stringify(report), {
+              httpMetadata: { contentType: "application/json; charset=utf-8" }
+            }),
+            env.REPORTS.put(shotKey, screenshot, {
+              httpMetadata: { contentType: "image/jpeg" }
+            })
+          ])
+        }
+        return Response.json(
+          {
+            slug: report.slug,
+            url: report.url,
+            cached: false,
+            reportUrl: `${url.origin}/r/${encodeURIComponent(report.slug)}`,
+            shotUrl: `${url.origin}/r/${encodeURIComponent(report.slug)}/shot.jpg`,
+            badgeUrl: `${url.origin}/badge/${encodeURIComponent(report.slug)}.svg`,
+            report
+          },
+          { headers: SECURITY_HEADERS }
+        )
+      } catch (err) {
+        return Response.json(
+          { error: `Scan failed: ${err instanceof Error ? err.message : String(err)}` },
+          { status: 502, headers: SECURITY_HEADERS }
+        )
+      }
+    }
+
+    if (url.pathname.startsWith("/api/report/")) {
+      const slug = decodeURIComponent(url.pathname.slice("/api/report/".length)).replace(/\/+$/, "")
+      const obj = slug && env.REPORTS ? await env.REPORTS.get(`reports/${slug}.json`).catch(() => null) : null
+      if (!obj) {
+        return Response.json({ error: "Report not found." }, { status: 404, headers: SECURITY_HEADERS })
+      }
+      return new Response(obj.body, {
+        headers: {
+          ...SECURITY_HEADERS,
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "public, max-age=300"
+        }
+      })
+    }
+
+    if (url.pathname.startsWith("/badge/") && url.pathname.endsWith(".svg")) {
+      const slug = decodeURIComponent(url.pathname.slice("/badge/".length, -4))
+      const obj = slug && env.REPORTS ? await env.REPORTS.get(`reports/${slug}.json`).catch(() => null) : null
+      const report = obj ? await obj.json<PublicScanReport>().catch(() => null) : null
+      return new Response(renderBadgeSvg(report), {
+        headers: {
+          ...SECURITY_HEADERS,
+          "content-type": "image/svg+xml; charset=utf-8",
+          "cache-control": "public, max-age=300"
+        }
+      })
+    }
+
+    if (url.pathname.startsWith("/r/")) {
+      const rest = url.pathname.slice("/r/".length)
+      if (rest.endsWith("/shot.jpg")) {
+        const slug = decodeURIComponent(rest.slice(0, -"/shot.jpg".length))
+        const obj = slug && env.REPORTS ? await env.REPORTS.get(`shots/${slug}.jpg`).catch(() => null) : null
+        if (!obj) {
+          return new Response("Screenshot not found", { status: 404, headers: SECURITY_HEADERS })
+        }
+        return new Response(obj.body, {
+          headers: {
+            ...SECURITY_HEADERS,
+            "content-type": "image/jpeg",
+            "cache-control": "public, max-age=86400"
+          }
+        })
+      }
+
+      const slug = decodeURIComponent(rest).replace(/\/+$/, "")
+      const obj = slug && env.REPORTS ? await env.REPORTS.get(`reports/${slug}.json`).catch(() => null) : null
+      if (!obj) {
+        return Response.redirect(new URL("/", url.origin), 302)
+      }
+      const report = await obj.json<PublicScanReport>()
+      return new Response(renderReportHtml(report, url.origin), {
+        headers: {
+          ...SECURITY_HEADERS,
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "public, max-age=300"
+        }
+      })
     }
 
     if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) {

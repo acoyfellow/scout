@@ -70,6 +70,9 @@ export const ScoutModel = Schema.Struct({
   pageView: Schema.Literals(["arena", "docs"]),
   docsQuadrant: Schema.Literals(["tutorial", "layers", "howto", "reference", "explanation"]),
   docsPlaneFilter: Schema.Literals(["all", "runtime", "frontier", "formal", "static", "mutation"]),
+  scanInput: Schema.String,
+  scanBusy: Schema.Boolean,
+  scanError: Schema.NullOr(Schema.String),
   docsLoaded: Schema.Boolean,
   bugSilentPayload: Schema.Boolean,
   bugStaleRace: Schema.Boolean,
@@ -139,6 +142,9 @@ export const initialModel = (): ScoutModelType => {
     pageView: isDocsPath() ? "docs" : "arena",
     docsQuadrant: "tutorial",
     docsPlaneFilter: "all",
+    scanInput: "",
+    scanBusy: false,
+    scanError: null,
     docsLoaded: false,
     bugSilentPayload: !clean,
     bugStaleRace: !clean,
@@ -181,6 +187,9 @@ export const ScoutMessage = UiSchema.TaggedEnum({
   SwitchedPageView: { view: Schema.Literals(["arena", "docs"]) },
   SelectedDocsQuadrant: { quadrant: Schema.Literals(["tutorial", "layers", "howto", "reference", "explanation"]) },
   SelectedDocsPlane: { plane: Schema.Literals(["all", "runtime", "frontier", "formal", "static", "mutation"]) },
+  ChangedScanInput: { value: Schema.String },
+  SubmittedPublicScan: {},
+  PublicScanFailed: { error: Schema.String },
   DocsReady: {},
   ToggledBug: {
     bug: Schema.Literals([
@@ -539,6 +548,33 @@ export class CopyTextCmd extends Command.Service<CopyTextCmd>()("scout/CopyText"
       } catch {}
       await waitMs(1200)
       return ScoutMessage.ClearedCopy()
+    })
+  )
+}
+
+export class RunPublicScanCmd extends Command.Service<RunPublicScanCmd>()("scout/RunPublicScan", {
+  args: { url: Schema.String },
+  success: ScoutMessage
+}) {
+  static readonly layer = this.toLayer(({ url }) =>
+    Effect.promise(async () => {
+      try {
+        const res = await fetch("/api/scan", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ url })
+        })
+        const data = (await res.json()) as { reportUrl?: string; error?: string }
+        if (!res.ok || !data.reportUrl) {
+          return ScoutMessage.PublicScanFailed({ error: data.error || "Scan failed" })
+        }
+        window.location.href = data.reportUrl
+        return ScoutMessage.ScoutReady()
+      } catch (err) {
+        return ScoutMessage.PublicScanFailed({
+          error: err instanceof Error ? err.message : "Network error"
+        })
+      }
     })
   )
 }

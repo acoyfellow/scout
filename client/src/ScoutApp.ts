@@ -14,6 +14,7 @@ import {
   initialModel,
   InitScout,
   LoadDocsCmd,
+  RunPublicScanCmd,
   ScoutMessage,
   ScoutModel,
   syncLatestModel,
@@ -77,14 +78,40 @@ mountScoutDiagnostics({
   ]
 })`
 
-const renderHero = (h: H) =>
+const renderHero = (h: H, model: ScoutModelType) =>
   h.section.class("mx-auto max-w-3xl pt-8 pb-6 text-center sm:pt-12 sm:pb-8").children(
     h.h2.class("text-balance text-3xl font-semibold leading-[1.08] tracking-[-0.035em] text-[#1a1614] sm:text-[44px]").children(
       "Catch UI bugs, leaks & slow paths in one sweep."
     ),
     h.p.class("mx-auto mt-3 max-w-xl text-balance text-sm leading-relaxed text-[#575049] sm:text-base").children(
-      "Point Scout at any URL or PR preview. One run sweeps state invariants, WASM TLA+ / Spock traces, Semguard static rules, DOM leak culprits, boot waterfalls, and input latency."
-    )
+      "Point Scout at any URL or PR preview. One run sweeps 19 layers across runtime browser, frontier DST/multi-tab, formal Spock/TLA+, Semguard, and @mutant."
+    ),
+    h.form
+      .on("submit", () => ScoutMessage.SubmittedPublicScan())
+      .class("mx-auto mt-6 flex max-w-xl flex-col gap-2 rounded-2xl border border-[#dfd6c7] bg-white p-2 shadow-sm sm:flex-row sm:items-center")
+      .children(
+        h.input
+          .attr("type", "text")
+          .attr("placeholder", "Scan any live URL (e.g. https://linear.app)")
+          .attr("aria-label", "Public website URL to scan")
+          .attr("data-testid", "public-scan-input")
+          .prop("value", model.scanInput)
+          .on("input", (p) => ScoutMessage.ChangedScanInput({ value: p.value }))
+          .class("min-w-0 flex-1 bg-transparent px-3 py-2 font-mono text-xs text-[#1a1614] outline-none placeholder:text-[#78716c]"),
+        h.button
+          .attr("type", "submit")
+          .attr("data-testid", "public-scan-submit")
+          .prop("disabled", model.scanBusy)
+          .class(
+            "cursor-pointer whitespace-nowrap rounded-xl bg-[#1a1614] px-4 py-2.5 font-mono text-xs font-semibold text-[#faf7f2] transition hover:bg-[#c2410c] disabled:opacity-60"
+          )
+          .children(model.scanBusy ? "Scanning live..." : "Scan URL ->")
+      ),
+    model.scanError
+      ? h.p.class("mt-2 font-mono text-xs text-[#b91c1c]").children(model.scanError)
+      : h.p.class("mt-2 font-mono text-[11px] text-[#6e645b]").children(
+          "Read-only passive sweep · cached shareable report + screenshot at /r/<host>"
+        )
   )
 
 const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
@@ -700,7 +727,7 @@ const ScoutAppBase = ScoutDef.make({
   init: ($) => {
     const model = initialModel()
     syncLatestModel(model)
-    syncIdleStormLoop(model.bugIdleDomStorm)
+    syncIdleStormLoop(model.pageView === "arena" && model.bugIdleDomStorm)
     return $.set(model).run(InitScout.make({}))
   },
 
@@ -737,8 +764,19 @@ const ScoutAppBase = ScoutDef.make({
       }
       const next = $.evolve({ pageView: view })
       syncLatestModel(next.model)
+      syncIdleStormLoop(view === "arena" && next.model.bugIdleDomStorm)
       return view === "docs" && !getLoadedDocs() ? next.run(LoadDocsCmd.make({})) : next
     },
+
+    ChangedScanInput: ($, { value }) => $.evolve({ scanInput: value, scanError: null }),
+
+    SubmittedPublicScan: ($) => {
+      const target = $.model.scanInput.trim()
+      if (!target || $.model.scanBusy) return $
+      return $.evolve({ scanBusy: true, scanError: null }).run(RunPublicScanCmd.make({ url: target }))
+    },
+
+    PublicScanFailed: ($, { error }) => $.evolve({ scanBusy: false, scanError: error }),
 
     SelectedDocsQuadrant: ($, { quadrant }) => {
       if (typeof window !== "undefined") {
@@ -1009,7 +1047,7 @@ const ScoutAppBase = ScoutDef.make({
         model.pageView === "docs"
           ? h.main.class("pt-10").children(renderDocsPage(h, model))
           : h.main.class("space-y-8 pb-12").children(
-              renderHero(h),
+              renderHero(h, model),
               renderUnifiedDemoWidget(h, model),
               renderConnectAgentCard(h, model),
               h.div.class("mx-auto max-w-3xl").children(
@@ -1025,7 +1063,8 @@ const CommandHandlers = Layer.mergeAll(
   InitScout.layer,
   LoadDocsCmd.layer,
   RunSweepCmd.layer,
-  CopyTextCmd.layer
+  CopyTextCmd.layer,
+  RunPublicScanCmd.layer
 )
 
 export const ScoutApp = ScoutAppBase.pipe(Component.provide(CommandHandlers))
