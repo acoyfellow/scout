@@ -724,6 +724,14 @@ const ScoutAppBase = ScoutDef.make({
       if (typeof window !== "undefined") {
         const target = view === "docs" ? "/docs" : "/"
         if (window.location.pathname !== target) window.history.pushState({}, "", target)
+        document.title =
+          view === "docs"
+            ? "Docs (19 layers) — scout 4-plane verification engine"
+            : "scout — 4-plane verification engine for AI agents"
+        const canonical = document.querySelector('link[rel="canonical"]')
+        if (canonical) {
+          canonical.setAttribute("href", view === "docs" ? "https://scout.customer0.dev/docs" : "https://scout.customer0.dev/")
+        }
         window.scrollTo({ top: 0, left: 0, behavior: "instant" })
         requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: "instant" }))
       }

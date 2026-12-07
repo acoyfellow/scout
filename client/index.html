@@ -3,49 +3,83 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>scout — Autonomous WebMCP bug hunter for preview deploys</title>
+    <title>scout — 4-plane verification engine for AI agents</title>
     <meta
       name="description"
-      content="Fuzz the state machine, not the pixels. Expose typed actions, FNV-1a state hashes, invariants, and fetch fault injection on preview deploys so autonomous agents hunt races, swallowed 500s, and main-vs-PR regressions and shrink crashes to minimal repros."
+      content="Run 19 pluggable verification layers across 4 planes — browser runtime, frontier DST & multi-tab sync, formal Spock/TLA+, static Semguard, and git-diff @mutant — then verify any fix in ~2s and ratchet it into a permanent 1ms guard."
     />
-    <meta name="theme-color" content="#faf7f2" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="application-name" content="scout" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf7f2" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141312" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="scout" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+
     <link rel="canonical" href="https://scout.customer0.dev/" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/brand/scout-favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+    <link rel="icon" href="/brand/favicon-32x32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon.png" />
 
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_US" />
     <meta property="og:site_name" content="scout" />
     <meta property="og:url" content="https://scout.customer0.dev/" />
-    <meta property="og:title" content="scout — Fuzz the state machine, not the pixels" />
+    <meta property="og:title" content="scout — Catch bugs, races & leaks in one sweep" />
     <meta
       property="og:description"
-      content="Autonomous WebMCP state-graph fuzzer, chaos fault injector, delta-debugging shrinker, and main-vs-PR differential oracle for preview deploys."
+      content="19 pluggable verification layers across 4 planes (runtime browser, frontier DST/multi-tab, formal Spock/TLA+, static Semguard, git-diff @mutant) with ~2s verify receipts and failure capsule replay."
     />
     <meta property="og:image" content="https://scout.customer0.dev/brand/scout-og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="scout autonomous WebMCP state-graph fuzzer and differential PR oracle" />
+    <meta property="og:image:alt" content="scout — 4-plane agent verification engine with 19 pluggable layers and ~2s verify receipts" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="scout — Fuzz the state machine, not the pixels" />
+    <meta name="twitter:title" content="scout — Catch bugs, races & leaks in one sweep" />
     <meta
       name="twitter:description"
-      content="Turn preview deploys into fuzzable state machines: inject races & 500s, diff main vs PR in lockstep, shrink crashes to 1-2 step repros."
+      content="19 pluggable layers across 4 planes: browser runtime, virtual-clock DST, multi-tab sync, formal Spock/TLA+, static Semguard & git-diff @mutant."
     />
     <meta name="twitter:image" content="https://scout.customer0.dev/brand/scout-og.png" />
+    <meta name="twitter:image:alt" content="scout 4-plane agent verification engine" />
 
     <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "scout",
-        "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "Web",
-        "url": "https://scout.customer0.dev/",
-        "codeRepository": "https://github.com/acoyfellow/scout",
-        "description": "Autonomous WebMCP state-graph fuzzer, fault injector, counterexample shrinker, and differential PR oracle for preview deploys.",
-        "license": "https://opensource.org/licenses/MIT"
-      }
+      [
+        {
+          "@context": "https://schema.org",
+          "@type": "SoftwareApplication",
+          "name": "scout",
+          "applicationCategory": "DeveloperApplication",
+          "operatingSystem": "Cross-platform, Web",
+          "url": "https://scout.customer0.dev/",
+          "codeRepository": "https://github.com/acoyfellow/scout",
+          "softwareVersion": "0.1.0",
+          "license": "https://opensource.org/licenses/MIT",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          },
+          "description": "Agent-first 4-plane verification engine with 19 pluggable layers (browser runtime, frontier virtual-clock DST, multi-tab sync, metamorphic symmetry, formal Spock/TLA+, static Semguard, git-diff @mutant), ~2s verify receipts, failure capsule replay, and self-ratcheting guards.",
+          "featureList": [
+            "19 built-in pluggable verification layers across 4 planes",
+            "Zero-install CLI and stdio MCP server (npx github:acoyfellow/scout)",
+            "~2s targeted finding verification and ~300ms single-mutant verification",
+            "Deterministic failure capsules with 2x flake-divergence replay",
+            "Self-ratcheting 1ms static guards admitted by before-FAIL/after-PASS proof"
+          ]
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "WebSite",
+          "name": "scout",
+          "url": "https://scout.customer0.dev/",
+          "description": "4-plane verification engine for AI coding agents and web apps."
+        }
+      ]
     </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -57,6 +91,22 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:760px;margin:48px auto;padding:0 24px;font-family:system-ui,sans-serif;line-height:1.6;color:#1a1614">
+        <h1>scout — 4-plane verification engine for AI agents</h1>
+        <p>
+          Run 19 pluggable verification layers across browser runtime, frontier DST and multi-tab sync, formal Spock/TLA+, static Semguard, and git-diff @mutant — then verify any fix in ~2 seconds and ratchet it into a permanent 1ms guard.
+        </p>
+        <p><code>npx github:acoyfellow/scout sweep https://your-app.example.com --inject --agent</code></p>
+        <ul>
+          <li><a href="/docs">Documentation (19 layers)</a></li>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="/SKILL.md">Agent SKILL.md</a></li>
+          <li><a href="/brand/">Brand kit</a></li>
+          <li><a href="https://github.com/acoyfellow/scout">GitHub repository</a></li>
+        </ul>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

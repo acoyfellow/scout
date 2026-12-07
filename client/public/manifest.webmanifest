@@ -1,0 +1,59 @@
+{
+  "id": "/",
+  "name": "scout — 4-Plane Agent Verification Engine",
+  "short_name": "scout",
+  "description": "Catch UI bugs, races, a11y gaps, XSS/prompt injection, multi-tab deadlocks, formal divergences, and surviving mutants in one sweep — then verify each fix in ~2s.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#faf7f2",
+  "theme_color": "#141312",
+  "categories": ["developer", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/brand/scout-favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Interactive Demo",
+      "short_name": "Demo",
+      "url": "/",
+      "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "19-Layer Docs",
+      "short_name": "Docs",
+      "url": "/docs",
+      "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Brand Kit",
+      "short_name": "Brand",
+      "url": "/brand/",
+      "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

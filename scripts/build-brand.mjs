@@ -193,7 +193,7 @@ ${GRID_REST_TILES}
   <text x="88" y="256" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">Catch bugs, races &amp; leaks</text>
   <text x="88" y="330" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">in one sweep.</text>
   <rect x="88" y="392" width="490" height="152" rx="16" fill="#ffffff" stroke="#ded5c7" stroke-width="2"/>
-  <text x="118" y="432" fill="#575049" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">15 PLUGGABLE LAYERS · 4 PLANES</text>
+  <text x="118" y="432" fill="#575049" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">19 PLUGGABLE LAYERS · 4 PLANES</text>
   <text x="118" y="488" fill="#1a1614" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="38" font-weight="600">runtime + formal</text>
   <text x="118" y="524" fill="#575049" font-family="'Google Sans Flex',sans-serif" font-size="18">CDP, a11y, taint, races, Spock, Semguard &amp; @mutant.</text>
   <rect x="614" y="392" width="498" height="152" rx="16" fill="#fff4eb" stroke="#ea580c" stroke-width="2.5"/>
@@ -389,7 +389,7 @@ figcaption{font:400 12px var(--mono);color:var(--faint)}
   <h2>Typography</h2>
   <p class="lede">Google Sans Flex for UI copy and headings; Google Sans Mono for layer IDs, finding receipts, and latency metrics.</p>
   <div class="row"><span>Display · 36/1.08</span><div style="font-size:34px;font-weight:600;letter-spacing:-.03em;line-height:1.1">Catch bugs, races &amp; leaks in one sweep.</div></div>
-  <div class="row"><span>Body · 15/1.6</span><div style="font-size:15px;color:var(--dim)">Run 15 built-in verification layers across 4 planes — runtime browser, formal Spock/TLA+, static Semguard, and git-diff @mutant.</div></div>
+  <div class="row"><span>Body · 15/1.6</span><div style="font-size:15px;color:var(--dim)">Run 19 built-in verification layers across 4 planes — runtime browser, frontier DST/multi-tab, formal Spock/TLA+, static Semguard, and git-diff @mutant.</div></div>
   <div class="row"><span>Mono · 13/1.5</span><div style="font:500 13px/1.5 var(--mono);color:var(--ember)">layers: a11y:wcag:0/3ms  sec:taint:3/6ms  chaos:race:3/2294ms  mutate:diff:1/730ms</div></div>
 </section>
 

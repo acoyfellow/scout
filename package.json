@@ -3,14 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Autonomous WebMCP state-graph fuzzer, fault injector, counterexample shrinker, and main-vs-PR differential oracle for preview deploys.",
+  "description": "4-plane agent verification engine with 19 pluggable layers, ~2s verify receipts, failure capsule replay, and self-ratcheting guards.",
   "license": "MIT",
   "bin": {
-    "scout": "./bin/scout.mjs"
+    "scout": "./bin/scout.dist.mjs"
   },
+  "files": [
+    "bin/scout.dist.mjs",
+    "packages/scout/src",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "dev": "node scripts/copy-wasm.mjs && vite --config client/vite.config.ts --host 127.0.0.1 --port 5211",
-    "build": "node scripts/copy-wasm.mjs && node scripts/build-brand.mjs && vite build --config client/vite.config.ts",
+    "build": "node scripts/copy-wasm.mjs && node scripts/build-brand.mjs && node scripts/build-cli.mjs && vite build --config client/vite.config.ts",
+    "build:cli": "node scripts/build-cli.mjs",
     "build:brand": "node scripts/build-brand.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
