@@ -12,6 +12,7 @@ export type ScoutWorkerOptions = {
   readonly reportSeverities?: readonly ("critical" | "high" | "medium" | "low")[]
   readonly reportIntervalMs?: number
   readonly isPreviewHost?: (hostname: string, url: URL) => boolean
+  readonly allowMutations?: boolean
 }
 
 export const renderPerfObserverScript = (): string => `(() => {
@@ -287,6 +288,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
   const appName = JSON.stringify(options.appName ?? "preview-app")
   const previewRef = JSON.stringify(options.previewRef ?? "")
   const gitSha = JSON.stringify(options.gitSha ?? "preview")
+  const allowMutations = Boolean(options.allowMutations)
 
   return `${renderPerfObserverScript()}
 (() => {
@@ -321,8 +323,10 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
   const errors = [];
   const network = [];
   const faults = [];
+  const deadControls = [];
   const customInvariants = [];
   const customActions = [];
+  const initialPath = location.pathname + location.search;
 
   const origErr = console.error.bind(console);
   console.error = (...args) => {
@@ -445,34 +449,67 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
     return dups;
   };
 
-  const UNSAFE_ACTION_RE = /(sign out|log out|logout|delete|remove|destroy|erase|pop out|open in new|new window|retry|regenerate|resend|send|submit|archive|pin|unpin|fork|branch|rename|copy)/i;
+  const DESTRUCTIVE_ACTION_RE = /(sign out|log out|logout|delete|remove|destroy|erase|wipe|pop out|open in new|new window)/i;
+  const MUTATING_ACTION_RE = /(retry|regenerate|resend|send|submit|archive|pin|unpin|fork|branch|rename|copy)/i;
+  const ALLOW_MUTATIONS = ${allowMutations ? "true" : "false"};
 
   const discoverDomActions = () => {
     const out = [];
     const seen = new Set();
-    const els = Array.from(document.querySelectorAll("[data-scout-action], [role='tab'], nav button, nav a[href], header button, header a[href]"));
+    const els = Array.from(document.querySelectorAll("[data-scout-action], [role='tab'], nav button, nav a[href], header button, header a[href]")).sort((a, b) => {
+      const aNav = a.tagName === "A" ? 1 : 0;
+      const bNav = b.tagName === "A" ? 1 : 0;
+      return aNav - bNav;
+    });
     for (const el of els) {
       if (!isVisibleControl(el) || el.disabled) continue;
       if (el.tagName === "A" && el.getAttribute("target") === "_blank") continue;
       const explicit = el.getAttribute("data-scout-action");
       const label = (explicit || el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 32);
-      if (!label || seen.has(label) || UNSAFE_ACTION_RE.test(label)) continue;
+      if (!label || seen.has(label)) continue;
+      if (!explicit && DESTRUCTIVE_ACTION_RE.test(label)) continue;
+      if (!explicit && !ALLOW_MUTATIONS && MUTATING_ACTION_RE.test(label)) continue;
       seen.add(label);
       out.push({
         name: "click:" + label,
         description: "Click discovered UI control: " + label,
         examples: [{}],
         run: async () => {
+          const sameUrlAnchor = el.tagName === "A" && el.href && el.href.split("#")[0] === location.href.split("#")[0];
+          const alreadyActive = el.getAttribute("aria-selected") === "true" || el.getAttribute("aria-current") === "page" || sameUrlAnchor;
+          const beforeHref = location.href;
+          const beforeNet = network.length;
+          const beforeHtml = document.body ? document.body.innerHTML.length : 0;
+          const beforeText = document.body ? document.body.innerText : "";
+          const beforeDialogs = document.querySelectorAll("[role='dialog'], dialog[open]").length;
+          const beforeAria = [el.getAttribute("aria-expanded"), el.getAttribute("aria-pressed"), el.getAttribute("aria-selected")].join("|");
           if (window.__SCOUT_PERF__) window.__SCOUT_PERF__.markInput();
           const t0 = performance.now();
           el.click();
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           if (window.__SCOUT_PERF__) window.__SCOUT_PERF__.recordAction("click:" + label, performance.now() - t0);
           await new Promise((r) => setTimeout(r, 260));
-          return { clicked: label, pathname: location.pathname };
+          const afterHref = location.href;
+          const afterNet = network.length;
+          const afterHtml = document.body ? document.body.innerHTML.length : 0;
+          const afterText = document.body ? document.body.innerText : "";
+          const afterDialogs = document.querySelectorAll("[role='dialog'], dialog[open]").length;
+          const afterAria = [el.getAttribute("aria-expanded"), el.getAttribute("aria-pressed"), el.getAttribute("aria-selected")].join("|");
+          const effectObserved =
+            afterHref !== beforeHref ||
+            afterNet !== beforeNet ||
+            afterHtml !== beforeHtml ||
+            afterText !== beforeText ||
+            afterDialogs !== beforeDialogs ||
+            afterAria !== beforeAria ||
+            (document.activeElement && document.activeElement !== document.body && document.activeElement !== el && document.activeElement.matches("input, textarea, select, [role='dialog']"));
+          if (!alreadyActive && !effectObserved && !deadControls.some((d) => d.label === label)) {
+            deadControls.push({ label, tag: el.tagName.toLowerCase(), id: el.id || "" });
+          }
+          return { clicked: label, pathname: location.pathname, effectObserved };
         }
       });
-      if (out.length >= 8) break;
+      if (out.length >= 12) break;
     }
     return out;
   };
@@ -676,6 +713,17 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
           ? "Failed write surfaced visible feedback."
           : "Silently swallowed failed write(s): " + failedMutations.slice(-3).map((f) => f.method + " " + f.url + " -> " + (f.status || "ERR")).join("; ")
     });
+    checks.push({
+      id: "no_dead_controls",
+      title: "Clicked controls produce an observable state, DOM, URL, or network effect",
+      severity: "high",
+      ok: deadControls.length === 0,
+      expected: "0 dead/no-op controls",
+      actual: deadControls.length === 0 ? "0 dead controls" : deadControls.length + " dead control(s)",
+      detail: deadControls.length === 0
+        ? "Every clicked control produced an observable effect."
+        : "No-op control(s) produced zero DOM, URL, or network effect on click: " + deadControls.slice(0, 4).map((d) => "'" + d.label + "'").join(", ")
+    });
     const clippedFocus = findClippedFocusRing();
     checks.push({
       id: "no_clipped_focus_ring",
@@ -768,6 +816,7 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
         errors.length = 0;
         network.length = 0;
         faults.length = 0;
+        deadControls.length = 0;
         try {
           window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
           document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -776,7 +825,12 @@ export const renderAutoScoutScript = (options: ScoutWorkerOptions = {}): string 
         if (typeof window.__SCOUT_RESET__ === "function") await window.__SCOUT_RESET__();
         return { action: "__reset__", ok: true, stateHash: hashState(getState()) };
       }
-      const action = getAllActions().find((a) => a.name === actionName);
+      let action = getAllActions().find((a) => a.name === actionName);
+      if (!action && (location.pathname + location.search) !== initialPath) {
+        history.back();
+        await new Promise((r) => setTimeout(r, 320));
+        action = getAllActions().find((a) => a.name === actionName);
+      }
       if (!action) return { ok: false, error: "unknown_action", available: getAllActions().map((a) => a.name) };
       if (window.__SCOUT_PERF__) window.__SCOUT_PERF__.markInput();
       const actStart = performance.now();

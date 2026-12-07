@@ -4,8 +4,13 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync 
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { computeDifferentialLiveReport, formatDiffLiveReport } from "../packages/scout/src/diffLive.ts"
 import { defaultHuntPlan, runCoverageHunt, runDifferentialOracle } from "../packages/scout/src/hunter.ts"
+import { verifySingleMutant } from "../packages/scout/src/layers/mutateDiff.ts"
 import { startScoutMcpStdio } from "../packages/scout/src/mcp.ts"
+import { admitRatchetGuard } from "../packages/scout/src/ratchet.ts"
+import { ALL_SEAM_CAPS, attachFrontierSeams, maybeWriteCapsule, runCapsuleDoubleReplay } from "../packages/scout/src/replayCli.ts"
+import { BUILTIN_SELFTEST_PROBES, formatSelftestReport, runSelftest } from "../packages/scout/src/selftest.ts"
 import { renderAutoScoutScript, renderPerfObserverScript } from "../packages/scout/src/worker.ts"
 import {
   CHECKOUT_CONFORMANCE_PLAN,
@@ -35,10 +40,14 @@ const usage = () => {
 Usage:
   scout hunt <preview-url> [--inject] [--auto] [--steps N] [--throttle cpu=4,net=fast3g] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
   scout diff <baseline-url> <candidate-url> [--inject] [--auto] [--steps N] [--throttle cpu=4,net=fast3g] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
+  scout diff-live <prod-url> <preview-url> [--pack fast|deep|a11y|bugs] [--layers id1,id2] [--inject] [--json]
   scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
   scout bench <url> [--vs <baseline-url>] [--runs 3] [--steps 5] [--throttle cpu=4,net=fast3g] [--inject] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--json]
-  scout sweep <url> [--pack fast|deep|perf|bugs] [--layers id1,id2] [--spock File.spock] [--spock-model name] [--spock-map map.mjs] [--semguard dir] [--inject] [--throttle cpu=4,net=fast3g] [--agent] [--no-receipts] [--json]
+  scout sweep <url> [--pack fast|deep|perf|bugs|a11y|chaos|agent|frontier|mutate] [--layers id1,id2] [--seed str] [--capsule out.json] [--spock File.spock] [--spock-model name] [--spock-map map.mjs] [--semguard dir] [--mutate dir] [--mutate-test cmd] [--mutate-file path] [--mutate-base ref] [--inject] [--throttle cpu=4,net=fast3g] [--agent] [--no-receipts] [--json]
   scout verify <finding-id-or-json> [--inject] [--json]
+  scout replay <capsule.json> [--inject] [--json]
+  scout selftest <url> [--inject] [--json]
+  scout ratchet <finding-id-or-json> --before <path> --after <path> [--json]
   scout mcp
   scout onboard <url> [--report /api/scout/report] [--pack fast|deep|perf|bugs] [--no-receipts] [--json]
 
@@ -56,6 +65,36 @@ Examples:
 if (cmd === "mcp") {
   await startScoutMcpStdio(fileURLToPath(import.meta.url))
   process.exit(0)
+} else if (cmd === "ratchet") {
+  const idArg = args.slice(1).find((a, idx, arr) => !a.startsWith("-") && !["--before", "--after"].includes(arr[idx - 1] ?? ""))
+  const bIdx = args.indexOf("--before")
+  const aIdx = args.indexOf("--after")
+  const bPath = bIdx >= 0 ? args[bIdx + 1] : null
+  const aPath = aIdx >= 0 ? args[aIdx + 1] : null
+  if (!idArg || !bPath || !aPath) {
+    usage()
+    process.exit(2)
+  }
+  const receipt = loadFindingReceipt(process.cwd(), idArg)
+  if (!receipt) {
+    console.error(`scout ratchet error: finding receipt not found: ${idArg}`)
+    process.exit(2)
+  }
+  const res = admitRatchetGuard({
+    cwd: process.cwd(),
+    finding: receipt,
+    beforePath: path.resolve(bPath),
+    afterPath: path.resolve(aPath)
+  })
+  if (args.includes("--json")) {
+    console.log(JSON.stringify(res, null, 2))
+  } else {
+    console.log(`\nscout ratchet ${receipt.id} — ${res.admitted ? "ADMITTED" : "REJECTED"}`)
+    console.log(`  guard:  ${res.guard.id} (${res.guard.kind})`)
+    console.log(`  gate:   before=${res.beforeHits} hit(s)  after=${res.afterHits} hit(s)`)
+    console.log(`  result: ${res.reason}\n`)
+  }
+  process.exit(res.admitted ? 0 : 1)
 } else if (!cmd || cmd === "-h" || cmd === "--help") {
   usage()
   process.exit(0)
@@ -66,6 +105,7 @@ const agentMode = args.includes("--agent")
 const noReceipts = args.includes("--no-receipts")
 const autoMode = args.includes("--auto")
 const injectMode = args.includes("--inject")
+const mutationsMode = args.includes("--mutations")
 const extraHeaders = {}
 if (process.env.SCOUT_CF_ACCESS_TOKEN) {
   extraHeaders["cf-access-token"] = process.env.SCOUT_CF_ACCESS_TOKEN
@@ -80,6 +120,7 @@ let recordFile = null
 let storageStateFile = null
 let cdpUrl = null
 let maxSteps = null
+let viewportSpec = null
 let throttleSpec = null
 let vsUrl = null
 let benchRuns = 3
@@ -89,6 +130,14 @@ let spockSpecFile = null
 let spockModelName = null
 let spockMapFile = null
 let semguardRootDir = null
+let mutateRepoDir = null
+let mutateTestCmd = null
+let mutateFileOpt = null
+let mutateBaseOpt = "HEAD~1"
+let beforePathOpt = null
+let afterPathOpt = null
+let seedOpt = "scout-v1"
+let capsulePathOpt = null
 let reportPathOpt = "/api/scout/report"
 const positional = []
 
@@ -138,6 +187,10 @@ for (let i = 0; i < args.length; i++) {
     if (Number.isFinite(parsed) && parsed > 0) maxSteps = Math.floor(parsed)
     continue
   }
+  if (arg === "--viewport") {
+    viewportSpec = args[++i] ?? null
+    continue
+  }
   if (arg === "--throttle") {
     throttleSpec = args[++i] ?? null
     continue
@@ -181,6 +234,43 @@ for (let i = 0; i < args.length; i++) {
     } else {
       semguardRootDir = process.cwd()
     }
+    continue
+  }
+  if (arg === "--mutate") {
+    const nextArg = args[i + 1]
+    if (nextArg && !nextArg.startsWith("-")) {
+      mutateRepoDir = args[++i]
+    } else {
+      mutateRepoDir = process.cwd()
+    }
+    continue
+  }
+  if (arg === "--mutate-test") {
+    mutateTestCmd = args[++i] ?? null
+    continue
+  }
+  if (arg === "--mutate-file") {
+    mutateFileOpt = args[++i] ?? null
+    continue
+  }
+  if (arg === "--mutate-base") {
+    mutateBaseOpt = args[++i] ?? "HEAD~1"
+    continue
+  }
+  if (arg === "--before") {
+    beforePathOpt = args[++i] ?? null
+    continue
+  }
+  if (arg === "--after") {
+    afterPathOpt = args[++i] ?? null
+    continue
+  }
+  if (arg === "--seed") {
+    seedOpt = args[++i] ?? "scout-v1"
+    continue
+  }
+  if (arg === "--capsule") {
+    capsulePathOpt = args[++i] ?? null
     continue
   }
   if (arg === "--report") {
@@ -252,19 +342,25 @@ const openScoutPage = async (
   const recDir = recordOut ? path.join(os.tmpdir(), `scout-rec-${Date.now()}-${Math.random().toString(16).slice(2)}`) : null
   if (recDir) mkdirSync(recDir, { recursive: true })
   const existingContext = reuseContext ? browser.contexts()[0] : null
+  const parsedViewport = (() => {
+    const m = /^(\d+)x(\d+)$/i.exec(String(viewportSpec || "").trim())
+    return m ? { width: Number(m[1]), height: Number(m[2]) } : { width: 1280, height: 840 }
+  })()
+  const isLoopback = targetOrigin.hostname === "127.0.0.1" || targetOrigin.hostname === "localhost"
   const context =
     existingContext ??
     (await browser.newContext({
-      viewport: { width: 1280, height: 840 },
+      viewport: parsedViewport,
       extraHTTPHeaders: extraHeaders,
       ...(storageStateFile ? { storageState: storageStateFile } : {}),
-      ...(recDir ? { recordVideo: { dir: recDir, size: { width: 1280, height: 840 } } } : {})
+      ...(recDir ? { recordVideo: { dir: recDir, size: parsedViewport } } : {})
     }))
   const ownedContext = !existingContext
   const autoScript = injectMode
     ? renderAutoScoutScript({
         appName: targetOrigin.hostname,
-        previewRef: targetOrigin.hostname
+        previewRef: targetOrigin.hostname,
+        allowMutations: mutationsMode || isLoopback
       })
     : null
   const perfScript = forcePerf && !autoScript ? renderPerfObserverScript() : null
@@ -693,6 +789,27 @@ try {
       if (!verifyReceipt || !verifyReceipt.verifySpec) {
         throw new Error(`Finding receipt not found: ${targetUrl}`)
       }
+      if (verifyReceipt.layer === "mutate:diff" && verifyReceipt.verifySpec.steps?.[0]) {
+        const t0 = Date.now()
+        const step = verifyReceipt.verifySpec.steps[0]
+        const res = verifySingleMutant(step)
+        const result = {
+          id: verifyReceipt.id,
+          url: verifyReceipt.verifySpec.url,
+          layer: "mutate:diff",
+          status: res.killed ? "FIXED" : "STILL_FAIL",
+          durationMs: Date.now() - t0,
+          detail: res.detail
+        }
+        if (jsonMode) {
+          console.log(JSON.stringify(result, null, 2))
+        } else {
+          console.log(`\nscout verify ${verifyReceipt.id} (${result.durationMs}ms) — ${result.status}`)
+          console.log(`  ${res.detail}\n`)
+        }
+        if (browser && !cdpUrl) await browser.close()
+        process.exit(res.killed ? 0 : 1)
+      }
       targetUrl = verifyReceipt.verifySpec.url
       if (verifyReceipt.verifySpec.layer && !verifyReceipt.verifySpec.layer.startsWith("core:")) {
         explicitLayers = [verifyReceipt.verifySpec.layer]
@@ -723,6 +840,9 @@ try {
       async ({ page, cdp }) => {
         collector = attachNetworkCollector(page)
         const caps = new Set(["dom", "fetch", "network", "keyboard", "viewport"])
+        caps.add("multipage")
+        caps.add("clock")
+        caps.add("targets")
         if (cdp) caps.add("cdp")
         for (const layer of activeLayers) {
           if (layer.beforeNavigate && layer.needs.every((c) => caps.has(c))) {
@@ -732,6 +852,7 @@ try {
       }
     )
 
+    const seams = attachFrontierSeams(session.page, seedOpt)
     try {
       await session.page.waitForTimeout(800)
       const actionsRes = await session.callTool("diag_actions", {}).catch(() => ({ actions: [] }))
@@ -747,6 +868,9 @@ try {
       ]
 
       const caps = new Set(["dom", "fetch", "network", "keyboard", "viewport"])
+      caps.add("multipage")
+      caps.add("clock")
+      caps.add("targets")
       if (session.cdp) caps.add("cdp")
 
       const { findings, timings } = await runLayers(
@@ -765,6 +889,11 @@ try {
           spockModel: spockModelName,
           spockMap: spockMapFile ? path.resolve(spockMapFile) : null,
           semguardRoot: semguardRootDir ? path.resolve(semguardRootDir) : null,
+          mutateRepo: mutateRepoDir ? path.resolve(mutateRepoDir) : null,
+          mutateTestCmd,
+          mutateFile: mutateFileOpt,
+          mutateBase: mutateBaseOpt,
+          ...seams.fields,
           discoveredActions
         },
         seedFindings
@@ -852,16 +981,171 @@ try {
           }
         }
         if (!noReceipts) saveSweepReceipts(process.cwd(), report)
+        const savedCapsulePath = await maybeWriteCapsule({
+          cwd: process.cwd(),
+          page: session.page,
+          url: targetUrl,
+          seed: seedOpt,
+          layers: activeLayers,
+          trace: seams.trace,
+          findings,
+          explicitPath: capsulePathOpt,
+          noReceipts
+        })
         if (jsonMode) {
-          console.log(JSON.stringify(report, null, 2))
+          console.log(JSON.stringify({ ...report, capsulePath: savedCapsulePath }, null, 2))
         } else {
           console.log("\n" + formatAgentReport(report) + "\n")
           if (!agentMode && !noReceipts && report.findings.length > 0) {
             console.log(`Receipts saved to .scout/findings/ (re-check any one with: scout verify <id>)\n`)
           }
+          if (savedCapsulePath) {
+            console.log(`Failure capsule saved: ${savedCapsulePath} (replay 2x with: scout replay ${savedCapsulePath})\n`)
+          }
         }
         process.exitCode = findings.some((f) => f.severity === "critical" || f.severity === "high") ? 1 : 0
       }
+    } finally {
+      await seams.cleanupActors()
+      await session.finish()
+    }
+  } else if (cmd === "replay") {
+    const capFile = positional[1]
+    if (!capFile) {
+      usage()
+      process.exit(2)
+    }
+    const customLayers = await loadCustomLayers(process.cwd())
+    const allLayers = [...BUILTIN_LAYERS, ...customLayers]
+    const out = await runCapsuleDoubleReplay({
+      capFile,
+      allLayers,
+      resolveLayers,
+      runLayers,
+      openPage: (u, onReady) => openScoutPage(browser, u, null, Boolean(cdpUrl), true, onReady),
+      attachNetwork: attachNetworkCollector
+    })
+    if (jsonMode) {
+      console.log(JSON.stringify({ ...out.comparison, durationMs: out.durationMs }, null, 2))
+    } else {
+      console.log(`\nscout replay ${out.capsule.id} (seed=${out.capsule.seed}, ${out.durationMs}ms)`)
+      console.log(`  url:     ${out.capsule.url}`)
+      console.log(`  verdict: ${out.comparison.summary}\n`)
+    }
+    process.exitCode = out.comparison.deterministic ? 0 : 1
+  } else if (cmd === "diff-live") {
+    const prodUrl = positional[1]
+    const previewUrl = positional[2]
+    if (!prodUrl || !previewUrl) {
+      usage()
+      process.exit(2)
+    }
+    const diffStart = Date.now()
+    const customLayers = await loadCustomLayers(process.cwd())
+    const allLayers = [...BUILTIN_LAYERS, ...customLayers]
+    const activeLayers = resolveLayers(allLayers, packName ?? "fast", explicitLayers)
+
+    const sweepOne = async (targetUrl) => {
+      let collector = null
+      const session = await openScoutPage(
+        browser,
+        targetUrl,
+        null,
+        Boolean(cdpUrl),
+        true,
+        async ({ page, cdp }) => {
+          collector = attachNetworkCollector(page)
+          const caps = new Set(["dom", "fetch", "network", "keyboard", "viewport"])
+          if (cdp) caps.add("cdp")
+          for (const layer of activeLayers) {
+            if (layer.beforeNavigate && layer.needs.every((c) => caps.has(c))) {
+              await layer.beforeNavigate({ page, cdp, capabilities: caps }).catch(() => {})
+            }
+          }
+        }
+      )
+      try {
+        await session.page.waitForTimeout(500)
+        const caps = new Set(["dom", "fetch", "network", "keyboard", "viewport"])
+        if (session.cdp) caps.add("cdp")
+        const { findings } = await runLayers(
+          activeLayers,
+          {
+            url: targetUrl,
+            page: session.page,
+            cdp: session.cdp,
+            callTool: session.callTool,
+            capabilities: caps,
+            networkLog: collector?.networkLog ?? [],
+            wsEvents: collector?.wsEvents ?? [],
+            consoleLog: collector?.consoleLog ?? [],
+            pageErrors: collector?.pageErrors ?? [],
+            discoveredActions: []
+          },
+          []
+        )
+        return { url: targetUrl, findings, networkLog: collector?.networkLog ?? [] }
+      } finally {
+        await session.finish()
+      }
+    }
+
+    const prod1 = await sweepOne(prodUrl)
+    const prod2 = await sweepOne(prodUrl)
+    const preview = await sweepOne(previewUrl)
+    const report = computeDifferentialLiveReport(prod1, prod2, preview, Date.now() - diffStart)
+    if (jsonMode) {
+      console.log(JSON.stringify(report, null, 2))
+    } else {
+      console.log("\n" + formatDiffLiveReport(report) + "\n")
+    }
+    process.exitCode = report.regressions.length > 0 || report.newFailedRequests.length > 0 ? 1 : 0
+  } else if (cmd === "selftest") {
+    const targetUrl = positional[1]
+    if (!targetUrl) {
+      usage()
+      process.exit(2)
+    }
+    let collector = null
+    const session = await openScoutPage(
+      browser,
+      targetUrl,
+      null,
+      Boolean(cdpUrl),
+      true,
+      async ({ page, cdp }) => {
+        collector = attachNetworkCollector(page)
+        const caps = new Set(["dom", "fetch", "network", "keyboard", "viewport"])
+        if (cdp) caps.add("cdp")
+        for (const p of BUILTIN_SELFTEST_PROBES) {
+          if (p.layer.beforeNavigate) {
+            await p.layer.beforeNavigate({ page, cdp, capabilities: caps }).catch(() => {})
+          }
+        }
+      }
+    )
+    try {
+      await session.page.waitForTimeout(500)
+      const caps = new Set(["dom", "fetch", "network", "keyboard", "viewport"])
+      if (session.cdp) caps.add("cdp")
+      const report = await runSelftest({
+        url: targetUrl,
+        page: session.page,
+        cdp: session.cdp,
+        callTool: session.callTool,
+        capabilities: caps,
+        networkLog: collector?.networkLog ?? [],
+        wsEvents: collector?.wsEvents ?? [],
+        consoleLog: collector?.consoleLog ?? [],
+        pageErrors: collector?.pageErrors ?? [],
+        discoveredActions: []
+      })
+      if (jsonMode) {
+        console.log(JSON.stringify(report, null, 2))
+      } else {
+        console.log("\n" + formatSelftestReport(report) + "\n")
+      }
+      process.exitCode = report.sensitiveCount === report.totalProbes ? 0 : 1
     } finally {
       await session.finish()
     }

@@ -1,6 +1,7 @@
 import { Component, Head } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Layer } from "effect"
+import { renderAcmeCloudMock } from "./AcmeCloudMock"
 import type { DocsCodeBlock } from "./docs"
 import { tokenizeJson, tokenizeTs, type CodeToken } from "./highlight"
 import {
@@ -100,57 +101,44 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
   const bugCount = model.sweepFindings.filter((f) => f.kind === "bug").length
   const perfCount = model.sweepFindings.filter((f) => f.kind === "perf").length
   const hasRun = model.sweepDurationMs !== null
-  const hasDrift = model.uiTotalCents !== model.payloadChargeCents
-  const hasStaleRace = model.selectedTag !== model.renderedTag
-  const hasDoubleOrder = model.submittedOrderCount > 1
   const ringFor = (ctrl: string) =>
-    model.activeControl === ctrl ? " ring-2 ring-[#ea580c] ring-offset-2 ring-offset-[#faf7f2]" : ""
+    model.activeControl === ctrl ? " ring-2 ring-[#ea580c] ring-offset-2 ring-offset-white" : ""
 
   return h.section
     .attr("id", "demo")
-    .class("mx-auto max-w-3xl overflow-hidden rounded-2xl border border-[#e5ddd0] bg-white shadow-[0_12px_40px_-24px_rgba(26,22,20,0.22)]")
+    .class("mx-auto max-w-3xl overflow-hidden rounded-2xl border border-[#dfd6c7] bg-white shadow-[0_14px_42px_-24px_rgba(26,22,20,0.24)]")
     .children(
-      h.div
-        .attr("id", "preview-pane")
-        .class("flex flex-wrap items-center justify-between gap-3 border-b border-[#efe8dc] bg-[#fcfaf7] px-5 py-3.5")
-        .children(
-          h.div.class("flex min-w-0 items-center gap-2 font-mono text-xs text-[#1a1614]").children(
-            h.span
-              .attr("id", "preview-pulse")
-              .class(
-                `inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
-                  activeBugs === 0 ? "bg-[#16a34a]" : model.isRunningSweep ? "animate-pulse bg-[#ea580c]" : "bg-[#ea580c]"
-                }${ringFor("pulse")}`
-              )
-              .children(),
-            h.span.class("truncate font-semibold").children("pr-42.acme-checkout.pages.dev"),
-            h.span
-              .class(
-                `rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                  activeBugs === 0 ? "bg-[#f0fdf4] text-[#166534]" : "bg-[#fff7ed] text-[#c2410c]"
-                }`
-              )
-              .children(activeBugs === 0 ? "clean" : `${activeBugs} bugs planted`)
-          ),
-          h.div.class("flex items-center gap-2").children(
-            h.button
-              .attr("type", "button")
-              .attr("data-testid", "toggle-all-bugs")
-              .on("click", ScoutMessage.SetAllBugs({ enabled: activeBugs === 0 }))
-              .class(
-                "cursor-pointer rounded-lg border border-[#e5ddd0] bg-white px-3 py-1.5 font-mono text-xs text-[#575049] transition hover:border-[#1a1614] hover:text-[#1a1614]"
-              )
-              .children(activeBugs === 0 ? "Plant bugs" : "Fix all"),
-            h.button
-              .attr("type", "button")
-              .attr("data-testid", "run-sweep")
-              .on("click", ScoutMessage.ClickedRunSweep())
-              .class(
-                "cursor-pointer rounded-lg bg-[#c2410c] px-4 py-1.5 font-mono text-xs font-semibold text-white shadow-sm transition hover:bg-[#9a3412]"
-              )
-              .children(model.isRunningSweep ? "Running Scout..." : "▶ Run Scout")
-          )
+      h.div.class("flex flex-wrap items-center justify-between gap-3 border-b border-[#e5ddd0] bg-[#1a1614] px-5 py-3 text-white").children(
+        h.div.class("flex min-w-0 items-center gap-2.5 font-mono text-xs").children(
+          h.span.class("rounded bg-[#c2410c] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white").children("Scout"),
+          h.span.class("truncate text-[#d6d3d1]").children("inspecting target preview"),
+          h.span
+            .class(
+              `rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                activeBugs === 0 ? "bg-[#166534]/40 text-[#86efac]" : "bg-[#ea580c]/25 text-[#fdba74]"
+              }`
+            )
+            .children(activeBugs === 0 ? "0 bugs" : `${activeBugs} bugs planted`)
         ),
+        h.div.class("flex items-center gap-2").children(
+          h.button
+            .attr("type", "button")
+            .attr("data-testid", "toggle-all-bugs")
+            .on("click", ScoutMessage.SetAllBugs({ enabled: activeBugs === 0 }))
+            .class(
+              "cursor-pointer rounded-lg border border-[#3a3531] bg-[#26221f] px-3 py-1.5 font-mono text-xs text-[#e7e5e4] transition hover:border-[#78716c] hover:text-white"
+            )
+            .children(activeBugs === 0 ? "Plant bugs" : "Fix all"),
+          h.button
+            .attr("type", "button")
+            .attr("data-testid", "run-sweep")
+            .on("click", ScoutMessage.ClickedRunSweep())
+            .class(
+              "cursor-pointer rounded-lg bg-[#c2410c] px-4 py-1.5 font-mono text-xs font-semibold text-white shadow-sm transition hover:bg-[#9a3412]"
+            )
+            .children(model.isRunningSweep ? "Running Scout..." : "▶ Run Scout")
+        )
+      ),
       model.liveBanner
         ? h.div
             .attr("data-testid", "live-banner")
@@ -160,112 +148,7 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
               h.span.class("truncate").children(model.liveBanner)
             )
         : h.span.class("hidden").children(),
-      h.div.class("border-b border-[#efe8dc] bg-[#faf7f2]/70 px-5 py-4").children(
-        h.div.class("flex flex-wrap items-center justify-between gap-3").children(
-          h.div.class("flex flex-wrap items-center gap-2").children(
-            h.div
-              .class(`inline-flex rounded-lg border border-[#e5ddd0] bg-white p-0.5 font-mono text-[11px]${ringFor("billing")}`)
-              .children(
-                h.button
-                  .attr("type", "button")
-                  .on("click", ScoutMessage.SelectedBilling({ cycle: "monthly" }))
-                  .class(
-                    `cursor-pointer rounded-md px-2.5 py-1 transition ${
-                      model.billingCycle === "monthly" ? "bg-[#1a1614] text-white" : "text-[#575049] hover:text-[#1a1614]"
-                    }`
-                  )
-                  .children("Monthly"),
-                h.button
-                  .attr("type", "button")
-                  .on("click", ScoutMessage.SelectedBilling({ cycle: "annual" }))
-                  .class(
-                    `cursor-pointer rounded-md px-2.5 py-1 transition ${
-                      model.billingCycle === "annual" ? "bg-[#1a1614] text-white" : "text-[#575049] hover:text-[#1a1614]"
-                    }`
-                  )
-                  .children("Annual")
-              ),
-            h.button
-              .attr("type", "button")
-              .on("click", ScoutMessage.AppliedCoupon({ code: model.appliedCoupon ? "" : "SAVE50" }))
-              .class(
-                `cursor-pointer rounded-lg border px-2.5 py-1.5 font-mono text-[11px] transition ${
-                  model.appliedCoupon
-                    ? "border-[#fed7aa] bg-[#fff7ed] font-medium text-[#c2410c]"
-                    : "border-[#e5ddd0] bg-white text-[#575049] hover:border-[#1a1614]"
-                }${ringFor("coupon")}`
-              )
-              .children(model.appliedCoupon ? `${model.appliedCoupon} ✓` : "Apply SAVE50")
-          ),
-          h.div.class("flex flex-wrap items-center gap-2.5 font-mono text-xs").children(
-            h.div.class("text-right").children(
-              h.span.class("text-base font-semibold text-[#1a1614]").children(formatDollars(model.uiTotalCents)),
-              h.span
-                .class(`ml-2 text-[11px] ${hasDrift ? "font-semibold text-[#b91c1c]" : "text-[#78716c]"}`)
-                .children(
-                  hasDrift
-                    ? `payload ${formatDollars(model.payloadChargeCents)} · DRIFT`
-                    : `payload ${formatDollars(model.payloadChargeCents)}`
-                )
-            ),
-            h.button
-              .attr("type", "button")
-              .on("click", ScoutMessage.OrderSubmitted())
-              .class(
-                `cursor-pointer rounded-lg px-3 py-1.5 font-mono text-[11px] font-medium transition ${
-                  hasDoubleOrder
-                    ? "bg-[#b91c1c] text-white"
-                    : "bg-[#1a1614] text-white hover:bg-[#332c28]"
-                }${ringFor("submit")}`
-              )
-              .children(
-                model.submittedOrderCount === 0
-                  ? "Submit order"
-                  : hasDoubleOrder
-                    ? `${model.submittedOrderCount} orders!`
-                    : "1 order ✓"
-              )
-          )
-        ),
-        h.div.class("mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#efe8dc] pt-3").children(
-          h.div.class(`flex flex-wrap items-center gap-1.5${ringFor("filter")}`).children(
-            ...(["all", "pro", "security"] as const).map((tag) =>
-              h.button
-                .key(tag)
-                .attr("type", "button")
-                .on("click", ScoutMessage.CatalogPending({ tag }))
-                .class(
-                  `cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[10.5px] transition ${
-                    model.selectedTag === tag
-                      ? "border-[#1a1614] bg-[#1a1614] text-white"
-                      : "border-[#e5ddd0] bg-white text-[#575049] hover:text-[#1a1614]"
-                  }`
-                )
-                .children(tag)
-            ),
-            hasStaleRace
-              ? h.span
-                  .class("rounded bg-[#fee2e2] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#b91c1c]")
-                  .children(`STALE: showing ${model.renderedTag}`)
-              : h.span.class("hidden").children(),
-            model.catalogError
-              ? h.span
-                  .class("rounded bg-[#fff7ed] px-1.5 py-0.5 font-mono text-[10px] text-[#9a3412]")
-                  .children(model.catalogError)
-              : h.span.class("hidden").children()
-          ),
-          h.div.class("flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-[#575049]").children(
-            ...(model.catalogItems.length === 0
-              ? [h.span.class("text-[#8a7f74]").children("0 add-ons")]
-              : model.catalogItems.map((item) =>
-                  h.span
-                    .key(item.id)
-                    .class("rounded-md border border-[#e5ddd0] bg-white px-2 py-0.5")
-                    .children(`${item.name} ${formatDollars(item.priceCents)}`)
-                ))
-          )
-        )
-      ),
+      renderAcmeCloudMock(h, model, formatDollars, ringFor, activeBugs),
       h.div.class("space-y-4 p-5").children(
         h.div.class("flex flex-wrap items-center gap-1.5").children(
           ...DEFAULT_SWEEP_LAYERS.map((layerId) => {
@@ -280,7 +163,7 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
               .class(
                 `cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
                   !active
-                    ? "border-[#e5ddd0] bg-[#faf7f2] text-[#a8a29e]"
+                    ? "border-[#e5ddd0] bg-[#faf7f2] text-[#575049]"
                     : t && t.findingsCount > 0
                       ? "border-[#fecaca] bg-[#fef2f2] text-[#b91c1c]"
                       : t
@@ -293,7 +176,7 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
         ),
         !hasRun
           ? h.div.class("font-mono text-[11px] text-[#78716c]").children(
-              "Click controls above or hit ▶ Run Scout to watch all 6 layers fuzz this checkout live."
+              "Try Acme Cloud above or hit ▶ Run Scout to watch all 6 layers attack this target site live."
             )
           : model.sweepFindings.length === 0
             ? h.div
@@ -368,13 +251,13 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
               .attr("type", "button")
               .attr("data-testid", "toggle-bug-drawer")
               .on("click", ScoutMessage.ToggledDisclosure({ panel: "bugs" }))
-              .class("cursor-pointer text-[#575049] transition hover:text-[#1a1614]")
+              .class("cursor-pointer py-1.5 text-[#575049] transition hover:text-[#1a1614]")
               .children(model.showBugDrawer ? `Planted bugs (${activeBugs}/7) ▴` : `Planted bugs (${activeBugs}/7) ▾`),
             h.button
               .attr("type", "button")
               .attr("data-testid", "toggle-wire-drawer")
               .on("click", ScoutMessage.ToggledDisclosure({ panel: "wire" }))
-              .class("cursor-pointer text-[#575049] transition hover:text-[#1a1614]")
+              .class("cursor-pointer py-1.5 text-[#575049] transition hover:text-[#1a1614]")
               .children(
                 model.showWireDrawer
                   ? `WebMCP wire (${model.wireCallCount}) ▴`
@@ -482,7 +365,7 @@ const renderConnectAgentCard = (h: H, model: ScoutModelType) => {
             .attr("data-testid", "copy-connect")
             .on("click", ScoutMessage.ClickedCopy({ key: `connect-${current.id}`, text: current.code }))
             .class(
-              "cursor-pointer rounded-md border border-[#2a2623] bg-[#1f1c1a] px-2.5 py-0.5 text-[#d6d3d1] transition hover:border-[#57534e] hover:text-white"
+              "cursor-pointer rounded-md border border-[#2a2623] bg-[#1f1c1a] px-2.5 py-1 text-[#d6d3d1] transition hover:border-[#57534e] hover:text-white"
             )
             .children(model.copiedKey === `connect-${current.id}` ? "Copied" : "Copy")
         ),
@@ -505,7 +388,7 @@ const renderConnectAgentCard = (h: H, model: ScoutModelType) => {
         ),
         h.div.children(
           h.div.class("text-[10px] uppercase tracking-wider text-[#8a7f74]").children("Layers"),
-          h.div.class("mt-0.5 text-[#1a1614]").children("10 built-in + custom")
+          h.div.class("mt-0.5 text-[#1a1614]").children("15 built-in + custom")
         )
       )
     )
@@ -547,18 +430,18 @@ const renderFooterDrawer = (h: H, model: ScoutModelType) =>
       h.button
         .attr("type", "button")
         .on("click", ScoutMessage.ToggledDisclosure({ panel: "sdk" }))
-        .class("cursor-pointer text-[#78716c] transition hover:text-[#1a1614]")
+        .class("cursor-pointer py-1.5 text-[#575049] transition hover:text-[#1a1614]")
         .children(model.showSdkDrawer ? "Drop-in SDK ▴" : "Drop-in SDK ▾"),
       model.showSdkDrawer
         ? h.button
             .attr("type", "button")
             .on("click", ScoutMessage.ClickedCopy({ key: "sdk", text: DROP_IN_SNIPPET }))
-            .class("cursor-pointer text-[#78716c] transition hover:text-[#1a1614]")
+            .class("cursor-pointer py-1.5 text-[#575049] transition hover:text-[#1a1614]")
             .children(model.copiedKey === "sdk" ? "Copied" : "Copy")
         : h.button
             .attr("type", "button")
             .on("click", ScoutMessage.SwitchedPageView({ view: "docs" }))
-            .class("cursor-pointer text-[#c2410c] transition hover:underline")
+            .class("cursor-pointer py-1.5 text-[#c2410c] transition hover:underline")
             .children("Read the docs →")
     ),
     model.showSdkDrawer
@@ -589,57 +472,181 @@ const renderDocsCodeBlock = (h: H, block: DocsCodeBlock, copiedKey: string | nul
       )
   )
 
+const PLANE_TABS: readonly {
+  readonly id: "all" | "runtime" | "frontier" | "formal" | "static" | "mutation"
+  readonly label: string
+}[] = [
+  { id: "all", label: "All" },
+  { id: "runtime", label: "Runtime" },
+  { id: "frontier", label: "Frontier" },
+  { id: "formal", label: "Formal" },
+  { id: "static", label: "Static" },
+  { id: "mutation", label: "Mutation" }
+]
+
+const planeBadgeClass = (plane: string) =>
+  plane === "frontier"
+    ? "bg-[#fff4eb] text-[#c2410c] ring-1 ring-[#f4c6a8]"
+    : plane === "formal"
+      ? "bg-[#f3f0ff] text-[#5b21b6] ring-1 ring-[#ddd6fe]"
+      : plane === "static"
+        ? "bg-[#eff6ff] text-[#1d4ed8] ring-1 ring-[#bfdbfe]"
+        : plane === "mutation"
+          ? "bg-[#fef2f2] text-[#b91c1c] ring-1 ring-[#fecaca]"
+          : "bg-[#f5f0e7] text-[#44403c] ring-1 ring-[#e5ddd0]"
+
 const renderDocsPage = (h: H, model: ScoutModelType) => {
   const docsMod = getLoadedDocs()
   if (!docsMod) {
     return h.div.class("py-12 text-center font-mono text-xs text-[#78716c]").children("Loading documentation...")
   }
   const active = docsMod.DOCS_QUADRANTS.find((q) => q.id === model.docsQuadrant) ?? docsMod.DOCS_QUADRANTS[0]!
+  const isLayers = active.id === "layers"
+  const layerMetaMap = new Map(
+    active.articles.map((a) => [a.id, isLayers ? docsMod.classifyLayerArticle(a) : null] as const)
+  )
+  const planeCounts: Record<string, number> = { all: active.articles.length, runtime: 0, frontier: 0, formal: 0, static: 0, mutation: 0 }
+  for (const meta of layerMetaMap.values()) {
+    if (meta) planeCounts[meta.plane] = (planeCounts[meta.plane] ?? 0) + 1
+  }
+  const visibleArticles =
+    isLayers && model.docsPlaneFilter !== "all"
+      ? active.articles.filter((a) => layerMetaMap.get(a.id)?.plane === model.docsPlaneFilter)
+      : active.articles
 
-  return h.div.class("grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)]").children(
-    h.aside.class("space-y-2").children(
-      h.div.class("px-3 pb-1 font-mono text-[10.5px] uppercase tracking-wider text-[#8a7f74]").children("Documentation"),
-      ...docsMod.DOCS_QUADRANTS.map((q) =>
-        h.button
-          .key(q.id)
-          .attr("type", "button")
-          .attr("data-testid", `docs-tab-${q.id}`)
-          .on("click", ScoutMessage.SelectedDocsQuadrant({ quadrant: q.id }))
-          .class(
-            `block w-full cursor-pointer rounded-xl px-3 py-2.5 text-left transition ${
-              model.docsQuadrant === q.id
-                ? "bg-white font-medium text-[#1a1614] ring-1 ring-[#e5ddd0]"
-                : "text-[#575049] hover:bg-white/60 hover:text-[#1a1614]"
-            }`
-          )
-          .children(
-            h.div.class("text-sm").children(q.label),
-            h.div.class("mt-0.5 font-mono text-[10.5px] text-[#8a7f74]").children(q.subtitle)
-          )
+  return h.div.class("grid gap-8 lg:grid-cols-[232px_minmax(0,1fr)]").children(
+    h.aside.class("space-y-4 lg:sticky lg:top-8 lg:self-start").children(
+      h.div.class("space-y-1.5").children(
+        h.div.class("px-3 pb-1 font-mono text-[10.5px] uppercase tracking-wider text-[#6e645b]").children("Documentation"),
+        ...docsMod.DOCS_QUADRANTS.map((q) =>
+          h.button
+            .key(q.id)
+            .attr("type", "button")
+            .attr("data-testid", `docs-tab-${q.id}`)
+            .on("click", ScoutMessage.SelectedDocsQuadrant({ quadrant: q.id }))
+            .class(
+              `block w-full cursor-pointer rounded-xl px-3 py-2 text-left transition ${
+                model.docsQuadrant === q.id
+                  ? "bg-white font-medium text-[#1a1614] ring-1 ring-[#e5ddd0]"
+                  : "text-[#575049] hover:bg-white/60 hover:text-[#1a1614]"
+              }`
+            )
+            .children(
+              h.div.class("text-sm").children(q.label),
+              h.div.class("mt-0.5 font-mono text-[10.5px] text-[#6e645b]").children(q.subtitle)
+            )
+        )
       ),
-      h.div.class("pt-4").children(
+      h.div.class("hidden rounded-xl border border-[#ebe3d7] bg-white/70 p-3 lg:block").children(
+        h.div.class("pb-2 font-mono text-[10px] uppercase tracking-wider text-[#6e645b]").children("On this page"),
+        h.ul.class("max-h-[46vh] space-y-1 overflow-y-auto pr-1").children(
+          ...visibleArticles.map((article) => {
+            const meta = layerMetaMap.get(article.id)
+            return h.li.key(article.id).children(
+              h.a
+                .attr("href", `#${article.id}`)
+                .class("block truncate rounded-md px-2 py-1 font-mono text-[11px] text-[#575049] transition hover:bg-[#f5efe6] hover:text-[#1a1614]")
+                .children(meta ? meta.layerId : article.title)
+            )
+          })
+        )
+      ),
+      h.div.class("pt-1").children(
         h.button
           .attr("type", "button")
           .on("click", ScoutMessage.SwitchedPageView({ view: "arena" }))
-          .class("cursor-pointer px-3 font-mono text-xs text-[#ea580c] transition hover:text-[#c2410c]")
+          .class("cursor-pointer px-3 py-1.5 font-mono text-xs text-[#c2410c] transition hover:text-[#9a3412]")
           .children("← Back to demo")
       )
     ),
-    h.div.class("min-w-0 space-y-6").children(
+    h.div.class("min-w-0 space-y-5").children(
       h.div.class("border-b border-[#ebe3d7] pb-5").children(
-        h.div.class("font-mono text-[11px] uppercase tracking-wider text-[#ea580c]").children(
+        h.div.class("font-mono text-[11px] uppercase tracking-wider text-[#c2410c]").children(
           `${active.label} · ${active.subtitle}`
         ),
-        h.p.class("mt-2 max-w-2xl text-sm leading-6 text-[#575049]").children(active.summary)
+        h.p.class("mt-2 max-w-2xl text-sm leading-6 text-[#575049]").children(active.summary),
+        isLayers
+          ? h.div.class("mt-4 flex flex-wrap gap-1.5").children(
+              ...PLANE_TABS.map((tab) =>
+                h.button
+                  .key(tab.id)
+                  .attr("type", "button")
+                  .attr("data-testid", `docs-plane-${tab.id}`)
+                  .on("click", ScoutMessage.SelectedDocsPlane({ plane: tab.id }))
+                  .class(
+                    `cursor-pointer rounded-lg px-3 py-1.5 font-mono text-xs transition ${
+                      model.docsPlaneFilter === tab.id
+                        ? "bg-[#1a1614] font-medium text-[#faf7f2]"
+                        : "bg-white text-[#575049] ring-1 ring-[#e5ddd0] hover:text-[#1a1614]"
+                    }`
+                  )
+                  .children(`${tab.label} (${planeCounts[tab.id] ?? 0})`)
+              )
+            )
+          : h.span.class("hidden").children()
       ),
-      ...active.articles.map((article) =>
-        h.article
+      isLayers
+        ? h.div.class("overflow-x-auto rounded-2xl border border-[#e5ddd0] bg-white").children(
+            h.table.class("w-full border-collapse text-left text-xs").children(
+              h.thead.class("bg-[#faf7f2] font-mono text-[10.5px] uppercase tracking-wider text-[#6e645b]").children(
+                h.tr.children(
+                  h.th.class("border-b border-[#ebe3d7] px-3.5 py-2.5 font-medium").children("Layer"),
+                  h.th.class("border-b border-[#ebe3d7] px-3.5 py-2.5 font-medium").children("Plane"),
+                  h.th.class("border-b border-[#ebe3d7] px-3.5 py-2.5 font-medium").children("Packs"),
+                  h.th.class("border-b border-[#ebe3d7] px-3.5 py-2.5 font-medium").children("What it catches")
+                )
+              ),
+              h.tbody.class("divide-y divide-[#f2ece2]").children(
+                ...visibleArticles.map((article) => {
+                  const meta = layerMetaMap.get(article.id)
+                  return h.tr.key(`idx-${article.id}`).class("transition hover:bg-[#faf7f2]/70").children(
+                    h.td.class("whitespace-nowrap px-3.5 py-2 font-mono font-medium").children(
+                      h.a
+                        .attr("href", `#${article.id}`)
+                        .class("text-[#1a1614] underline-offset-2 hover:text-[#c2410c] hover:underline")
+                        .children(meta?.layerId ?? article.id)
+                    ),
+                    h.td.class("whitespace-nowrap px-3.5 py-2").children(
+                      h.span
+                        .class(`inline-flex rounded-md px-2 py-0.5 font-mono text-[10.5px] ${planeBadgeClass(meta?.plane ?? "runtime")}`)
+                        .children(meta?.planeLabel ?? "Runtime")
+                    ),
+                    h.td.class("whitespace-nowrap px-3.5 py-2 font-mono text-[11px] text-[#575049]").children(
+                      meta?.packs.join(", ") ?? ""
+                    ),
+                    h.td.class("px-3.5 py-2 text-[#2f2a26]").children(meta?.shortTitle ?? article.title)
+                  )
+                })
+              )
+            )
+          )
+        : h.span.class("hidden").children(),
+      ...visibleArticles.map((article) => {
+        const meta = layerMetaMap.get(article.id)
+        return h.article
           .key(article.id)
-          .class("space-y-4 rounded-2xl border border-[#e5ddd0] bg-white p-6")
+          .attr("id", article.id)
+          .class("scroll-mt-8 space-y-3.5 rounded-2xl border border-[#e5ddd0] bg-white p-5 sm:p-6")
           .children(
             h.div.children(
-              h.h2.class("text-lg font-semibold tracking-tight text-[#1a1614]").children(article.title),
-              h.p.class("mt-1.5 text-sm leading-6 text-[#575049]").children(article.lead)
+              meta
+                ? h.div.class("flex flex-wrap items-center gap-2").children(
+                    h.span
+                      .class(`inline-flex rounded-md px-2 py-0.5 font-mono text-[10.5px] font-medium ${planeBadgeClass(meta.plane)}`)
+                      .children(meta.planeLabel),
+                    h.span.class("font-mono text-sm font-semibold text-[#1a1614]").children(meta.layerId),
+                    ...meta.packs.map((pk) =>
+                      h.span
+                        .key(pk)
+                        .class("rounded-md bg-[#faf7f2] px-1.5 py-0.5 font-mono text-[10.5px] text-[#575049] ring-1 ring-[#ebe3d7]")
+                        .children(pk)
+                    )
+                  )
+                : h.span.class("hidden").children(),
+              h.h2
+                .class(`${meta ? "mt-2 text-base" : "text-lg"} font-semibold tracking-tight text-[#1a1614]`)
+                .children(meta ? meta.shortTitle : article.title),
+              h.p.class("mt-1 text-sm leading-6 text-[#575049]").children(article.lead)
             ),
             article.steps
               ? h.ol.class("space-y-1.5 text-sm leading-6 text-[#2f2a26]").children(
@@ -684,7 +691,7 @@ const renderDocsPage = (h: H, model: ScoutModelType) => {
                 )
               : h.span.class("hidden").children()
           )
-      )
+      })
     )
   )
 }
@@ -705,6 +712,9 @@ const ScoutAppBase = ScoutDef.make({
     ScoutReady: ($) => $,
 
     DocsReady: ($) => {
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, left: 0, behavior: "instant" })
+      }
       const next = $.evolve({ docsLoaded: true })
       syncLatestModel(next.model)
       return next
@@ -714,6 +724,8 @@ const ScoutAppBase = ScoutDef.make({
       if (typeof window !== "undefined") {
         const target = view === "docs" ? "/docs" : "/"
         if (window.location.pathname !== target) window.history.pushState({}, "", target)
+        window.scrollTo({ top: 0, left: 0, behavior: "instant" })
+        requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: "instant" }))
       }
       const next = $.evolve({ pageView: view })
       syncLatestModel(next.model)
@@ -721,7 +733,16 @@ const ScoutAppBase = ScoutDef.make({
     },
 
     SelectedDocsQuadrant: ($, { quadrant }) => {
-      const next = $.evolve({ docsQuadrant: quadrant })
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, left: 0, behavior: "instant" })
+      }
+      const next = $.evolve({ docsQuadrant: quadrant, docsPlaneFilter: "all" })
+      syncLatestModel(next.model)
+      return next
+    },
+
+    SelectedDocsPlane: ($, { plane }) => {
+      const next = $.evolve({ docsPlaneFilter: plane })
       syncLatestModel(next.model)
       return next
     },
@@ -933,20 +954,20 @@ const ScoutAppBase = ScoutDef.make({
             .class("flex cursor-pointer items-center gap-2.5 text-left")
             .children(
               h.img
-                .attr("src", "/brand/scout-mark.svg")
+                .attr("src", "/brand/scout-mark-animated.svg")
                 .attr("alt", "scout")
-                .attr("width", "24")
-                .attr("height", "24")
+                .attr("width", "28")
+                .attr("height", "28")
                 .class("rounded-md"),
               h.h1.class("text-lg font-semibold tracking-[-0.03em] text-[#1a1614]").children("scout")
             ),
-          h.nav.attr("aria-label", "Primary").class("flex flex-wrap items-center gap-4 font-mono text-xs").children(
+          h.nav.attr("aria-label", "Primary").class("flex flex-wrap items-center gap-2 font-mono text-xs").children(
             model.pageView === "docs"
               ? h.button
                   .attr("type", "button")
                   .attr("data-testid", "nav-arena")
                   .on("click", ScoutMessage.SwitchedPageView({ view: "arena" }))
-                  .class("cursor-pointer text-[#575049] transition hover:text-[#1a1614]")
+                  .class("cursor-pointer px-2 py-1.5 text-[#575049] transition hover:text-[#1a1614]")
                   .children("Overview")
               : h.span.class("hidden").children(),
             h.button
@@ -954,7 +975,7 @@ const ScoutAppBase = ScoutDef.make({
               .attr("data-testid", "nav-docs")
               .on("click", ScoutMessage.SwitchedPageView({ view: "docs" }))
               .class(
-                `cursor-pointer transition ${
+                `cursor-pointer px-2 py-1.5 transition ${
                   model.pageView === "docs"
                     ? "font-semibold text-[#1a1614]"
                     : "text-[#575049] hover:text-[#1a1614]"
@@ -963,23 +984,23 @@ const ScoutAppBase = ScoutDef.make({
               .children("Docs"),
             h.a
               .attr("href", "/SKILL.md")
-              .class("text-[#575049] transition hover:text-[#1a1614]")
+              .class("inline-flex items-center px-2 py-1.5 text-[#575049] transition hover:text-[#1a1614]")
               .children("SKILL.md"),
             h.a
               .attr("href", "/llms.txt")
-              .class("text-[#575049] transition hover:text-[#1a1614]")
+              .class("inline-flex items-center px-2 py-1.5 text-[#575049] transition hover:text-[#1a1614]")
               .children("llms.txt"),
             h.a
               .attr("href", "https://github.com/acoyfellow/scout")
               .attr("target", "_blank")
               .attr("rel", "noreferrer")
-              .class("text-[#575049] transition hover:text-[#1a1614]")
+              .class("inline-flex items-center px-2 py-1.5 text-[#575049] transition hover:text-[#1a1614]")
               .children("GitHub ↗")
           )
         ),
         model.pageView === "docs"
-          ? h.div.class("pt-10").children(renderDocsPage(h, model))
-          : h.div.class("space-y-8 pb-12").children(
+          ? h.main.class("pt-10").children(renderDocsPage(h, model))
+          : h.main.class("space-y-8 pb-12").children(
               renderHero(h),
               renderUnifiedDemoWidget(h, model),
               renderConnectAgentCard(h, model),

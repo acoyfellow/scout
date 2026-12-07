@@ -1,36 +1,41 @@
-# scout
+# Scout -- Agent-First 4-Plane Verification Engine
 
-> Pluggable browser bug, leak, speed, formal-spec & static-rule verification engine built for coding agents.
+> One CLI, MCP server, and pluggable layer spine that finds real UI bugs, race conditions, a11y gaps, XSS/agent-channel prompt injection, WebMCP rug-pulls, memory leaks, bundle waste, formal state divergences, and surviving mutants in one sweep -- then verifies each fix in ~2 seconds and ratchets it into a permanent 1ms guard.
 
-- Live demo: https://scout.customer0.dev/
-- Agent skill (drop-in): https://scout.customer0.dev/SKILL.md
-- Documentation: https://scout.customer0.dev/docs
-- Clean baseline target: https://scout.customer0.dev/?mode=clean
-- Source: https://github.com/acoyfellow/scout
-- License: MIT
+URL: https://scout.customer0.dev/
+Skill: https://scout.customer0.dev/SKILL.md
+Repo: https://github.com/acoyfellow/scout
+Docs: https://scout.customer0.dev/docs
 
-## Quickstart (CLI — zero install)
+## Quick Start (Zero Install)
 
 ```bash
-# Sweep any URL in one browser boot -> ranked agent report + receipts in .scout/findings/*.json
-npx github:acoyfellow/scout sweep https://your-preview.example.com --inject --agent
+# Default fast sweep on any live URL (no code changes needed)
+npx github:acoyfellow/scout sweep https://your-app.example.com --inject --agent
 
-# Surgical ~2s re-check on a single finding after editing code
-npx github:acoyfellow/scout verify f_ea213231
+# Re-check one finding in ~2s using its saved receipt in .scout/findings/<id>.json
+npx github:acoyfellow/scout verify <finding-id>
 
-# Deep pass: adds 60fps scroll jank, click-to-paint INP, true-idle DOM leak culprit & offline chaos
-npx github:acoyfellow/scout sweep https://your-preview.example.com --inject --pack deep --agent
+# Deep sweep across all 19 built-in layers
+npx github:acoyfellow/scout sweep https://your-app.example.com --inject --pack deep --agent
 
-# Three-plane pass: browser layers + Spock formal trace + Semguard static rules
-npx github:acoyfellow/scout sweep https://your-preview.example.com --spock checkout.spock --spock-map map.mjs --semguard . --agent
+# Frontier pack (F5 roundtrip, A->B->B^-1 symmetry, virtual clock, multi-tab sync) + capsule
+npx github:acoyfellow/scout sweep https://your-app.example.com --inject --pack frontier --seed s42 --capsule cap.json
 
-# Throttled speed benchmark + A/B diff
-npx github:acoyfellow/scout bench https://pr-42.example.com --vs https://main.example.com --throttle cpu=4 --inject
+# Replay a saved failure capsule 2x to confirm deterministic repro or pinpoint flake divergence
+npx github:acoyfellow/scout replay cap.json
+
+# Prove Scout is sensitive (not blind) on your live app via seeded DOM/CDP faults
+npx github:acoyfellow/scout selftest https://your-app.example.com --inject
+
+# Differential PR preview vs production (2x prod auto-masking; zero baseline noise)
+npx github:acoyfellow/scout diff-live https://prod.example.com https://pr-42.preview.example.com --inject
+
+# Turn a runtime finding into a permanent 1ms guard (admitted only if before=FAIL & after=PASS)
+npx github:acoyfellow/scout ratchet <finding-id> --before before.ts --after after.ts
 ```
 
-## Connect via MCP (stdio JSON-RPC 2.0)
-
-Add Scout as a local MCP server in Claude Code, Cursor, Windsurf, or Pi:
+## MCP Server (Claude Code, Cursor, Pi, Windsurf)
 
 ```json
 {
@@ -43,40 +48,87 @@ Add Scout as a local MCP server in Claude Code, Cursor, Windsurf, or Pi:
 }
 ```
 
-Tools exposed by `scout mcp`:
-- `scout_sweep` — run layers (`fast`, `deep`, `perf`, `bugs`, or custom `layers[]`, optional `spock`, `semguard`) and return ranked findings with `verify` IDs.
-- `scout_verify` — re-check one finding receipt (`.scout/findings/<id>.json`) -> `FIXED` or `STILL_FAILING`.
-- `scout_bench` — measure load, FCP, CLS, transfer bytes, and blocking time with optional `--vs` diff & `--throttle`.
-- `scout_hunt` — fuzz semantic state machine with fault injection and delta-debug shrink failures.
+Tools exposed over JSON-RPC 2.0 stdio:
+- `scout_sweep` -- sweep any URL across packs (`fast`, `deep`, `perf`, `bugs`, `a11y`, `chaos`, `agent`, `mutate`, `all`) or explicit layers; writes receipts to `.scout/findings/`.
+- `scout_verify` -- re-check one finding ID (~2s, or ~300ms for single-mutant verify).
+- `scout_bench` -- median cold-load + interaction benchmark with optional `--vs` baseline diff.
+- `scout_hunt` -- coverage-guided state-machine + fault-injection fuzzer with minimal repro shrinking.
 
-## Built-in Layers (10) + Custom Repo Drop-ins
+## Layer Packs
 
-Default `fast` pack:
-1. `cdp:coverage` — V8 byte-level unused JS/CSS per bundle (stable across content hashes).
-2. `net:hygiene` — missing compression, duplicate fetches, cache headers, cold-boot iframes.
-3. `ui:matrix` — desktop + mobile (`390x844`) horizontal overflow, keyboard Tab traps, interactive menu layout shifts, console/page errors.
-4. `sec:hygiene` — deprecated CSP directives, missing security headers, unsafe targets, leaked secrets in DOM/storage.
-5. `spec:spock` — runs `spock check` + live JSONL `spock trace` (0ms no-op when `--spock` is omitted).
-6. `static:semguard` — runs `semguard check --no-server --format json` (0ms no-op when `--semguard` is omitted).
+- `fast` (default): `cdp:coverage`, `net:hygiene`, `ui:matrix`, `a11y:wcag`, `sec:hygiene`, `spec:spock`, `static:semguard`
+- `deep` / `all`: all 15 built-in layers
+- `perf`: `cdp:coverage`, `net:hygiene`, `perf:frames`, `perf:inp`
+- `bugs`: `ui:matrix`, `a11y:wcag`, `sec:hygiene`, `sec:taint`, `agent:webmcp`, `mem:leaks`, `chaos:stream`, `chaos:race`, `spec:spock`, `static:semguard`, `mutate:diff`
+- `a11y`: `ui:matrix`, `a11y:wcag`
+- `chaos`: `chaos:race`, `chaos:stream`
+- `agent`: `sec:taint`, `agent:webmcp`
+- `mutate`: `mutate:diff`
 
-Additional layers in `deep` / `perf` / `bugs`:
-7. `perf:frames` — 60fps `rAF` scroll frame pacing (`p50`, `p95`, `max`, dropped `<30fps` frames).
-8. `perf:inp` — real click/type-to-double-rAF paint latency.
-9. `mem:leaks` — pre-click true-idle DOM mutation storm with exact element+attribute culprit attribution + 3-cycle post-GC DOM/listener/heap leak detector.
-10. `chaos:stream` — offline/reconnect recovery chaos.
+## Built-in Layers (15)
 
-Custom repo layers: drop any `.mjs` exporting a `ScoutLayer` into `.scout/layers/` and `scout sweep` auto-loads it.
+### 1. `cdp:coverage` (Runtime | `fast`, `perf`, `deep`)
+Measures V8 byte-level unused JavaScript and CSS per bundle via CDP `Profiler.startPreciseCoverage` and `CSS.startRuleUsageTracking`. Normalizes content hashes (`index-a1b2c3.js` -> `index.js`) so `scout verify` tracks the same asset across rebuilds.
 
-## Auth & Existing Browser Connections
+### 2. `net:hygiene` (Runtime | `fast`, `perf`, `deep`)
+Audits response headers and cold-boot network transfer for missing compression (`gzip`/`br`), duplicate identical cold-boot fetches, missing cache headers on hashed bundles, and eager cold-boot iframes.
 
-- Authenticated previews / CI (secrets stay in env vars, never argv):
-  `SCOUT_CF_ACCESS_TOKEN=...` · `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` · `--header-env "Authorization: MY_TOKEN"` · `--storage-state auth.json`
-- Attach to an already-logged-in browser over Chrome DevTools Protocol:
-  `--cdp http://127.0.0.1:9222`
+### 3. `ui:matrix` (Runtime | `fast`, `bugs`, `a11y`, `deep`)
+Checks desktop (`1280x900`) and mobile (`390x844`) horizontal overflow, keyboard `Tab` focus traps, interactive horizontal menu/tab switcher layout shifts (`>=8px` Y or `>=24px` X), and uncaught console/page errors.
 
-## Exit Codes & Receipts
+### 4. `a11y:wcag` (Runtime | `fast`, `bugs`, `a11y`, `deep`)
+Zero-dependency WCAG 2.2 AA audit (`5-40ms`): visible `<img>` missing `alt` (1.1.1), unnamed buttons/links/tabs (4.1.2), unlabeled form inputs (1.3.1), missing `<html lang>` (3.1.1), missing `<title>` (2.4.2), missing `<main>` landmark (1.3.1), skipped heading levels (1.3.1), duplicate DOM `id`s (4.1.1), touch targets `<24x24px` (2.5.8, excluding inline paragraph links), and gradient-aware color contrast `<4.5:1` / `<3:1` (1.4.3).
 
-- `0`: PASS (`0` findings / `FIXED`).
-- `1`: Findings reported (`CRITICAL` / `HIGH` / `MEDIUM`) or `STILL_FAILING`.
-- `2`: Auth redirect (`AUTH_REDIRECT`) or transport failure (fails closed).
-- Receipts: written to `.scout/findings/<id>.json` for fast `scout verify <id>` loops.
+### 5. `sec:hygiene` (Runtime | `fast`, `bugs`, `deep`)
+Detects deprecated/unrecognized CSP directives (`navigate-to`, `plugin-types`, `block-all-mixed-content`), mixed insecure HTTP subresources on HTTPS pages, `javascript:` href links, and leaked JWT/API keys in `window.location` or `localStorage`.
+
+### 6. `sec:taint` (Runtime | `agent`, `bugs`, `deep`)
+Seeds deterministic canary `SCOUT_TAINT_9F3A` into inputs and hooks `innerHTML`/`insertAdjacentHTML` sinks plus hidden agent-readable channels. Flags `CRITICAL` DOM-XSS flows and `HIGH` agent prompt-injection flows (`aria-label`, `alt`, `title`, `hidden`, `display:none`, `opacity:0`, `font-size:0`). Zero false positives on static framework HTML writes.
+
+### 7. `agent:webmcp` (Runtime | `agent`, `bugs`, `deep`)
+Inspects `navigator.modelContext` (native or shim). Flags `CRITICAL` tool-poisoning rug-pulls (tool description/schema SHA-256 changed between registration and runtime), `HIGH` unconfirmed destructive/financial tools (no `confirm`/`dryRun` param or `annotations.destructiveHint`), `HIGH` form-vs-tool required schema drift, and missing descriptions.
+
+### 8. `perf:frames` (Runtime | `perf`, `deep`)
+Measures 60fps `requestAnimationFrame` pacing during real wheel scrolling (`p50`, `p95`, `max`, and dropped `<30fps` frames).
+
+### 9. `perf:inp` (Runtime | `perf`, `deep`)
+Measures real click/type-to-double-`rAF` paint latency on visible interactive controls, attributing slow interactions to exact selectors.
+
+### 10. `mem:leaks` (Runtime | `bugs`, `deep`)
+Measures true-idle DOM mutations (`450ms` window before any Scout clicks) with exact element+attribute culprit attribution (e.g. `84x attr:x on rect`), plus a warmup + 3-cycle post-GC DOM/listener/heap monotonic growth check via CDP `HeapProfiler.collectGarbage`.
+
+### 11. `chaos:stream` (Runtime | `chaos`, `bugs`, `deep`)
+Toggles CDP offline/online network conditions mid-session and verifies clean UI recovery with zero uncaught errors.
+
+### 12. `chaos:race` (Runtime | `chaos`, `bugs`, `deep`)
+Uses CDP `Fetch.requestPaused` to inject deterministic race faults:
+- `double_submit`: delays first non-GET mutation `450ms` and double-clicks submit; flags `>=2` concurrent mutations.
+- `out_of_order_race`: holds filter request #1 until request #2 settles, then releases #1; flags stale DOM overwrite.
+- `unhandled_5xx`: fulfills submit with HTTP `500`; flags uncaught rejections or stuck `aria-busy`/spinner states with no error alert.
+
+### 13. `spec:spock` (Formal | `fast`, `bugs`, `deep`; 0ms no-op without `--spock`)
+Runs native `spock check --json` + live JSONL `spock trace - --json` (~130ms) with optional `--spock-model` and `--spock-map map.mjs` (`projectState`, `projectAction`).
+
+### 14. `static:semguard` (Static | `fast`, `bugs`, `deep`; 0ms no-op without `--semguard`)
+Runs native `semguard check --root <dir> --no-server --format json` and maps unbaselined AST/Datalog violations into ranked Scout findings.
+
+### 15. `mutate:diff` (Mutation | `mutate`, `bugs`, `deep`; 0ms no-op without `--mutate`)
+Runs native `mutant run --line-range S-E` strictly on git-diff non-test `.ts`/`.tsx` hunks (hard budget: 25 mutants, cached in `.scout/cache/mutants/`). Catches 100%-covered lines with zero assertion protection. `scout verify <id>` re-runs only that single line/operator in ~300ms (fixed = killed).
+
+## Custom Repo Layers & Ratchet Guards
+
+Drop any `.mjs` file exporting a `ScoutLayer` into `.scout/layers/`. `scout ratchet` auto-generates `.scout/layers/ratchet.mjs` (`ratchet:guards`) after verifying the guard fails on pre-fix code and passes on post-fix code.
+
+## Authenticated Previews (No Secrets in argv)
+
+- `SCOUT_CF_ACCESS_TOKEN` env var -> sent as `cf-access-token` header
+- `CF_ACCESS_CLIENT_ID` + `CF_ACCESS_CLIENT_SECRET` env vars
+- `--header-env "Header: ENV_VAR"`
+- `--storage-state auth.json`
+- `--cdp http://127.0.0.1:9222`
+
+## Exit Codes
+
+- `0` -- PASS / FIXED / ADMITTED / all selftest layers SENSITIVE
+- `1` -- Findings / regressions / mutant survived / selftest blind spot / ratchet rejected
+- `2` -- Usage, transport, or `AUTH_REDIRECT` error

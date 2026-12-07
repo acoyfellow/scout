@@ -40,6 +40,13 @@ export default {
       return Response.json({ items })
     }
 
+    if (url.pathname === "/llms.txt" || url.pathname === "/SKILL.md" || url.pathname === "/robots.txt") {
+      const assetRes = await env.ASSETS.fetch(request)
+      const headers = new Headers(assetRes.headers)
+      headers.set("content-type", url.pathname === "/SKILL.md" ? "text/markdown; charset=utf-8" : "text/plain; charset=utf-8")
+      return new Response(assetRes.body, { status: assetRes.status, headers })
+    }
+
     return env.ASSETS.fetch(request)
   }
 }

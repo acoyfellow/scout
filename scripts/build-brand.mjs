@@ -5,37 +5,95 @@ const ROOT = path.resolve(import.meta.dirname, "..")
 const OUT = path.join(ROOT, "client/public/brand")
 mkdirSync(OUT, { recursive: true })
 
+const GRID_REST_TILES = `    <rect x="58" y="58" width="36" height="36" rx="10"/>
+    <rect x="58" y="110" width="36" height="36" rx="10"/>
+    <rect x="58" y="162" width="36" height="36" rx="10"/>
+    <rect x="110" y="58" width="36" height="36" rx="10"/>
+    <rect x="110" y="110" width="36" height="36" rx="10"/>
+    <rect x="110" y="162" width="36" height="36" rx="10"/>
+    <rect x="162" y="110" width="36" height="36" rx="10"/>
+    <rect x="162" y="162" width="36" height="36" rx="10"/>`
+
 const markSvg = (mode) => {
   if (mode === "color") {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
-  <defs>
-    <linearGradient id="scout-bg" x1="24" y1="24" x2="232" y2="232" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#1f1b18"/>
-      <stop offset="100%" stop-color="#141312"/>
-    </linearGradient>
-    <linearGradient id="scout-beam" x1="128" y1="128" x2="206" y2="54" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ea580c" stop-opacity="0.55"/>
-      <stop offset="100%" stop-color="#fb923c" stop-opacity="0.06"/>
-    </linearGradient>
-  </defs>
-  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#scout-bg)" stroke="#332d28" stroke-width="4"/>
-  <path d="M128 128 L128 52 A76 76 0 0 1 198 100 Z" fill="url(#scout-beam)"/>
-  <circle cx="128" cy="128" r="76" stroke="#ea580c" stroke-width="6" stroke-opacity="0.32"/>
-  <circle cx="128" cy="128" r="46" stroke="#f97316" stroke-width="5" stroke-dasharray="10 10"/>
-  <path d="M128 38 V66 M128 190 V218 M38 128 H66 M190 128 H218" stroke="#f5f3ef" stroke-width="6" stroke-linecap="round"/>
-  <path d="M128 128 L182 74" stroke="#f97316" stroke-width="7" stroke-linecap="round"/>
-  <circle cx="182" cy="74" r="9" fill="#fb923c"/>
-  <circle cx="128" cy="128" r="14" fill="#ea580c" stroke="#faf7f2" stroke-width="5"/>
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="#141312"/>
+  <g fill="#faf7f2">
+${GRID_REST_TILES}
+  </g>
+  <rect x="162" y="58" width="36" height="36" rx="10" fill="#ea580c"/>
+</svg>
+`
+  }
+
+  if (mode === "animated" || mode === "animated-light") {
+    const isLight = mode === "animated-light"
+    const bg = isLight ? "#faf7f2" : "#141312"
+    const tile = isLight ? "#141312" : "#faf7f2"
+    const strokeBox = isLight ? ' stroke="#dfd6c7" stroke-width="4"' : ""
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <style>
+    .t {
+      animation: scout-scan 4.6s cubic-bezier(0.4, 0, 0.2, 1) infinite both;
+    }
+    .c2 { animation-delay: 0.16s; }
+    .c3 { animation-delay: 0.32s; }
+    .o {
+      animation: scout-snap 4.6s infinite both;
+      will-change: transform;
+    }
+    @keyframes scout-scan {
+      0%, 48% { opacity: 1; }
+      54% { opacity: 0.32; }
+      62%, 100% { opacity: 1; }
+    }
+    @keyframes scout-snap {
+      0%, 38% {
+        transform: translate3d(0, 0, 0);
+        animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1);
+      }
+      47%, 68% {
+        transform: translate3d(10px, -10px, 0);
+        animation-timing-function: cubic-bezier(0.34, 1.32, 0.56, 1);
+      }
+      77%, 100% {
+        transform: translate3d(0, 0, 0);
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .t, .o { animation: none; }
+    }
+  </style>
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="${bg}"${strokeBox}/>
+  <g fill="${tile}">
+    <rect class="t" x="58" y="58" width="36" height="36" rx="10"/>
+    <rect class="t" x="58" y="110" width="36" height="36" rx="10"/>
+    <rect class="t" x="58" y="162" width="36" height="36" rx="10"/>
+    <rect class="t c2" x="110" y="58" width="36" height="36" rx="10"/>
+    <rect class="t c2" x="110" y="110" width="36" height="36" rx="10"/>
+    <rect class="t c2" x="110" y="162" width="36" height="36" rx="10"/>
+    <rect class="t c3" x="162" y="110" width="36" height="36" rx="10"/>
+    <rect class="t c3" x="162" y="162" width="36" height="36" rx="10"/>
+  </g>
+  <rect class="o" x="162" y="58" width="36" height="36" rx="10" fill="#ea580c"/>
 </svg>
 `
   }
 
   if (mode === "favicon") {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect x="4" y="4" width="56" height="56" rx="14" fill="#141312"/>
-  <circle cx="32" cy="32" r="19" stroke="#ea580c" stroke-width="4"/>
-  <path d="M32 32 L46 18" stroke="#fb923c" stroke-width="4.5" stroke-linecap="round"/>
-  <circle cx="32" cy="32" r="5" fill="#faf7f2"/>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#141312"/>
+  <g fill="#faf7f2">
+    <rect x="12" y="12" width="10" height="10" rx="2.5"/>
+    <rect x="12" y="27" width="10" height="10" rx="2.5"/>
+    <rect x="12" y="42" width="10" height="10" rx="2.5"/>
+    <rect x="27" y="12" width="10" height="10" rx="2.5"/>
+    <rect x="27" y="27" width="10" height="10" rx="2.5"/>
+    <rect x="27" y="42" width="10" height="10" rx="2.5"/>
+    <rect x="42" y="27" width="10" height="10" rx="2.5"/>
+    <rect x="42" y="42" width="10" height="10" rx="2.5"/>
+  </g>
+  <rect x="42" y="12" width="10" height="10" rx="2.5" fill="#ea580c"/>
 </svg>
 `
   }
@@ -43,13 +101,11 @@ const markSvg = (mode) => {
   if (mode === "bw-dark" || mode === "bw-light") {
     const fg = mode === "bw-dark" ? "#141312" : "#faf7f2"
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
-  <rect x="20" y="20" width="216" height="216" rx="48" stroke="${fg}" stroke-width="10"/>
-  <circle cx="128" cy="128" r="70" stroke="${fg}" stroke-width="7"/>
-  <circle cx="128" cy="128" r="40" stroke="${fg}" stroke-width="5" stroke-dasharray="10 10"/>
-  <path d="M128 42 V68 M128 188 V214 M42 128 H68 M188 128 H214" stroke="${fg}" stroke-width="7" stroke-linecap="round"/>
-  <path d="M128 128 L178 78" stroke="${fg}" stroke-width="8" stroke-linecap="round"/>
-  <circle cx="178" cy="78" r="9" fill="${fg}"/>
-  <circle cx="128" cy="128" r="13" fill="${fg}"/>
+  <rect x="20" y="20" width="216" height="216" rx="52" stroke="${fg}" stroke-width="12"/>
+  <g fill="${fg}">
+${GRID_REST_TILES}
+  </g>
+  <rect x="166" y="62" width="28" height="28" rx="7" stroke="${fg}" stroke-width="8"/>
 </svg>
 `
   }
@@ -57,13 +113,11 @@ const markSvg = (mode) => {
   const bg = mode === "solid-dark" ? "#141312" : "#faf7f2"
   const fg = mode === "solid-dark" ? "#faf7f2" : "#141312"
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
-  <rect x="16" y="16" width="224" height="224" rx="52" fill="${bg}"/>
-  <circle cx="128" cy="128" r="74" stroke="${fg}" stroke-width="7" stroke-opacity="0.35"/>
-  <circle cx="128" cy="128" r="44" stroke="${fg}" stroke-width="5" stroke-dasharray="10 10"/>
-  <path d="M128 40 V66 M128 190 V216 M40 128 H66 M190 128 H216" stroke="${fg}" stroke-width="7" stroke-linecap="round"/>
-  <path d="M128 128 L180 76" stroke="${fg}" stroke-width="8" stroke-linecap="round"/>
-  <circle cx="180" cy="76" r="9" fill="${fg}"/>
-  <circle cx="128" cy="128" r="14" fill="${fg}"/>
+  <rect x="16" y="16" width="224" height="224" rx="56" fill="${bg}"/>
+  <g fill="${fg}">
+${GRID_REST_TILES}
+  </g>
+  <rect x="166" y="62" width="28" height="28" rx="7" stroke="${fg}" stroke-width="8"/>
 </svg>
 `
 }
@@ -78,17 +132,14 @@ const lockupSvg = (theme) => {
   const sub = theme === "dark" ? "#a09990" : "#575049"
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 144" fill="none">
   <g transform="translate(8 8) scale(0.5)">
-    <rect x="16" y="16" width="224" height="224" rx="52" fill="#141312" stroke="#332d28" stroke-width="4"/>
-    <path d="M128 128 L128 52 A76 76 0 0 1 198 100 Z" fill="#ea580c" fill-opacity="0.28"/>
-    <circle cx="128" cy="128" r="76" stroke="#ea580c" stroke-width="6" stroke-opacity="0.38"/>
-    <circle cx="128" cy="128" r="46" stroke="#f97316" stroke-width="5" stroke-dasharray="10 10"/>
-    <path d="M128 38 V66 M128 190 V218 M38 128 H66 M190 128 H218" stroke="#f5f3ef" stroke-width="6" stroke-linecap="round"/>
-    <path d="M128 128 L182 74" stroke="#f97316" stroke-width="7" stroke-linecap="round"/>
-    <circle cx="182" cy="74" r="9" fill="#fb923c"/>
-    <circle cx="128" cy="128" r="14" fill="#ea580c" stroke="#faf7f2" stroke-width="5"/>
+    <rect x="16" y="16" width="224" height="224" rx="56" fill="#141312"/>
+    <g fill="#faf7f2">
+${GRID_REST_TILES}
+    </g>
+    <rect x="162" y="58" width="36" height="36" rx="10" fill="#ea580c"/>
   </g>
   <text x="160" y="84" fill="${fg}" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="68" font-weight="600" letter-spacing="-2.4">scout</text>
-  <text x="162" y="114" fill="${sub}" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="16" letter-spacing="1.4">PREVIEW WEBMCP DIAGNOSTICS</text>
+  <text x="162" y="114" fill="${sub}" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="16" letter-spacing="1.4">4-PLANE AGENT VERIFICATION</text>
 </svg>
 `
 }
@@ -100,23 +151,26 @@ const constructionSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84
     ${Array.from({ length: 9 }, (_, i) => `<line x1="0" y1="${i * 40}" x2="840" y2="${i * 40}"/>`).join("")}
   </g>
   <g transform="translate(84 32)">
-    <rect x="16" y="16" width="224" height="224" rx="52" stroke="#5b9cff" stroke-width="1.2" stroke-dasharray="4 4"/>
-    <circle cx="128" cy="128" r="76" stroke="#ea580c" stroke-width="2"/>
-    <circle cx="128" cy="128" r="46" stroke="#f97316" stroke-width="1.5" stroke-dasharray="6 6"/>
-    <line x1="0" y1="128" x2="256" y2="128" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.5"/>
-    <line x1="128" y1="0" x2="128" y2="256" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.5"/>
-    <line x1="128" y1="128" x2="210" y2="46" stroke="#fb923c" stroke-width="2.5"/>
-    <circle cx="182" cy="74" r="7" fill="#fb923c"/>
-    <circle cx="128" cy="128" r="11" fill="#ea580c" stroke="#faf7f2" stroke-width="3"/>
-    <circle cx="68" cy="68" r="52" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.45" stroke-dasharray="3 3"/>
+    <rect x="16" y="16" width="224" height="224" rx="56" stroke="#5b9cff" stroke-width="1.2" stroke-dasharray="4 4"/>
+    <line x1="58" y1="0" x2="58" y2="256" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.35"/>
+    <line x1="110" y1="0" x2="110" y2="256" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.35"/>
+    <line x1="162" y1="0" x2="162" y2="256" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.35"/>
+    <line x1="198" y1="0" x2="198" y2="256" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.35"/>
+    <line x1="0" y1="58" x2="256" y2="58" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.35"/>
+    <line x1="0" y1="198" x2="256" y2="198" stroke="#5b9cff" stroke-width="1" stroke-opacity="0.35"/>
+    <g fill="#faf7f2">
+${GRID_REST_TILES}
+    </g>
+    <rect x="162" y="58" width="36" height="36" rx="10" fill="#ea580c"/>
+    <rect x="172" y="48" width="36" height="36" rx="10" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="4 3"/>
   </g>
   <g fill="#a09990" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="13">
-    <text x="410" y="72" fill="#faf7f2" font-weight="600">GEOMETRY SPEC (256 × 256)</text>
-    <text x="410" y="106">Outer viewport frame   224 × 224 · rx = 52</text>
-    <text x="410" y="134">Outer diagnostic ring  R = 76 · stroke 6px</text>
-    <text x="410" y="162">Inner dashed reticle   R = 46 · dash 10 / 10</text>
-    <text x="410" y="190">Sweep vector           45° NE · target dot r = 9</text>
-    <text x="410" y="218">Core origin            r = 14 · #ea580c / #faf7f2</text>
+    <text x="410" y="72" fill="#faf7f2" font-weight="600">OUTLIER GRID SPEC (256 × 256)</text>
+    <text x="410" y="106">Squircle container     224 × 224 · rx = 56</text>
+    <text x="410" y="134">3×3 tile module        36 × 36 · rx = 10</text>
+    <text x="410" y="162">Pitch &amp; gutter         52px pitch · 16px gap</text>
+    <text x="410" y="190">Outlier cell (NE)      #ea580c · +10px / -10px drift</text>
+    <text x="410" y="218">Motion primitives      translate3d + opacity only</text>
     <text x="410" y="252" fill="#f97316">Clear space            >= 0.25 × mark height</text>
   </g>
 </svg>
@@ -129,31 +183,30 @@ const ogSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fi
     ${Array.from({ length: 22 }, (_, i) => `<line x1="0" y1="${i * 30}" x2="1200" y2="${i * 30}"/>`).join("")}
   </g>
   <g transform="translate(88 76) scale(0.38)">
-    <rect x="16" y="16" width="224" height="224" rx="52" fill="#141312" stroke="#332d28" stroke-width="4"/>
-    <path d="M128 128 L128 52 A76 76 0 0 1 198 100 Z" fill="#ea580c" fill-opacity="0.32"/>
-    <circle cx="128" cy="128" r="76" stroke="#ea580c" stroke-width="6" stroke-opacity="0.38"/>
-    <circle cx="128" cy="128" r="46" stroke="#f97316" stroke-width="5" stroke-dasharray="10 10"/>
-    <path d="M128 38 V66 M128 190 V218 M38 128 H66 M190 128 H218" stroke="#f5f3ef" stroke-width="6" stroke-linecap="round"/>
-    <path d="M128 128 L182 74" stroke="#f97316" stroke-width="7" stroke-linecap="round"/>
-    <circle cx="182" cy="74" r="9" fill="#fb923c"/>
-    <circle cx="128" cy="128" r="14" fill="#ea580c" stroke="#faf7f2" stroke-width="5"/>
+    <rect x="16" y="16" width="224" height="224" rx="56" fill="#141312"/>
+    <g fill="#faf7f2">
+${GRID_REST_TILES}
+    </g>
+    <rect x="162" y="58" width="36" height="36" rx="10" fill="#ea580c"/>
   </g>
-  <text x="206" y="138" fill="#ea580c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="22" font-weight="600" letter-spacing="3">SCOUT · AUTONOMOUS WEBMCP BUG HUNTER</text>
-  <text x="88" y="256" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">Fuzz the state machine,</text>
-  <text x="88" y="330" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">not the pixels.</text>
+  <text x="206" y="138" fill="#ea580c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="22" font-weight="600" letter-spacing="3">SCOUT · 4-PLANE AGENT VERIFICATION ENGINE</text>
+  <text x="88" y="256" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">Catch bugs, races &amp; leaks</text>
+  <text x="88" y="330" fill="#1a1614" font-family="'Google Sans Flex','Google Sans',system-ui,sans-serif" font-size="66" font-weight="600" letter-spacing="-2">in one sweep.</text>
   <rect x="88" y="392" width="490" height="152" rx="16" fill="#ffffff" stroke="#ded5c7" stroke-width="2"/>
-  <text x="118" y="432" fill="#575049" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">STATE-GRAPH FUZZER + SHRINKER</text>
-  <text x="118" y="488" fill="#1a1614" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="38" font-weight="600">races + 500s</text>
-  <text x="118" y="524" fill="#575049" font-family="'Google Sans Flex',sans-serif" font-size="18">Maps stateHash nodes, shrinks crashes to 1–2 steps.</text>
+  <text x="118" y="432" fill="#575049" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">15 PLUGGABLE LAYERS · 4 PLANES</text>
+  <text x="118" y="488" fill="#1a1614" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="38" font-weight="600">runtime + formal</text>
+  <text x="118" y="524" fill="#575049" font-family="'Google Sans Flex',sans-serif" font-size="18">CDP, a11y, taint, races, Spock, Semguard &amp; @mutant.</text>
   <rect x="614" y="392" width="498" height="152" rx="16" fill="#fff4eb" stroke="#ea580c" stroke-width="2.5"/>
-  <text x="644" y="432" fill="#c2410c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">DIFFERENTIAL PR ORACLE</text>
-  <text x="644" y="488" fill="#c2410c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="38" font-weight="600">main vs pr-42</text>
-  <text x="644" y="524" fill="#1a1614" font-family="'Google Sans Flex',sans-serif" font-size="18">Lockstep semantic replay. Zero hand-written tests.</text>
+  <text x="644" y="432" fill="#c2410c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="18" font-weight="600">FAST VERIFY + SELF-RATCHET</text>
+  <text x="644" y="488" fill="#c2410c" font-family="'Google Sans Mono',ui-monospace,monospace" font-size="38" font-weight="600">verify in ~2s</text>
+  <text x="644" y="524" fill="#1a1614" font-family="'Google Sans Flex',sans-serif" font-size="18">Turn fixed runtime bugs into permanent 1ms guards.</text>
 </svg>
 `
 
 const files = {
   "scout-mark.svg": markSvg("color"),
+  "scout-mark-animated.svg": markSvg("animated"),
+  "scout-mark-animated-light.svg": markSvg("animated-light"),
   "scout-favicon.svg": markSvg("favicon"),
   "scout-mark-bw-dark.svg": markSvg("bw-dark"),
   "scout-mark-bw-light.svg": markSvg("bw-light"),
@@ -243,14 +296,14 @@ figcaption{font:400 12px var(--mono);color:var(--faint)}
 <header>
   <div>
     <h1>scout brand</h1>
-    <p>Mark, monochrome variants, construction, colour, type, and OG card. Generated by <code>scripts/build-brand.mjs</code> · <a href="/">Back to scout</a></p>
+    <p>Outlier Grid mark, animated sweep-and-snap, monochrome variants, construction, colour, type, and OG card. Generated by <code>scripts/build-brand.mjs</code> · <a href="/">Back to scout</a></p>
   </div>
   <img src="scout-wordmark-dark.svg" width="136" alt="scout">
 </header>
 
 <section>
   <h2>Mark &amp; Lockups</h2>
-  <p class="lede">A rounded preview viewport frame enclosing a 45° diagnostic sweep reticle. Signal orange highlights live runtime anomalies while the outer frame anchors cleanly on dark terminals and warm drafting paper.</p>
+  <p class="lede">A Swiss 3×3 precision tile grid where eight cells hold drafting-paper calm and the north-east cell carries Signal Orange — one anomaly isolated cleanly at every scale from 256px down to 16px.</p>
   <div class="grid g2">
     <div class="tile ink"><img src="scout-mark.svg" width="168" alt="scout mark on dark"><small>scout-mark.svg · dark</small></div>
     <div class="tile paper"><img src="scout-mark.svg" width="168" alt="scout mark on paper"><small>scout-mark.svg · paper</small></div>
@@ -260,8 +313,25 @@ figcaption{font:400 12px var(--mono);color:var(--faint)}
 </section>
 
 <section>
+  <h2>Animated Mark</h2>
+  <p class="lede">The orange outlier slips 10px off-grid, a crisp column scan sweeps left-to-right across the grid, and the tile snaps back into register. Pure GPU <code>translate3d</code> + <code>opacity</code> — zero clipping, zero rotation drift, honors <code>prefers-reduced-motion: reduce</code>.</p>
+  <div class="grid g3">
+    <div class="tile ink"><img src="scout-mark-animated.svg" width="168" alt="scout animated mark dark"><small>scout-mark-animated.svg · dark</small></div>
+    <div class="tile paper"><img src="scout-mark-animated-light.svg" width="168" alt="scout animated mark light"><small>scout-mark-animated-light.svg · light</small></div>
+    <div class="tile ink">
+      <div class="sizes">
+        <figure><img src="scout-mark-animated.svg" width="64" alt=""><figcaption>64px</figcaption></figure>
+        <figure><img src="scout-mark-animated.svg" width="32" alt=""><figcaption>32px</figcaption></figure>
+        <figure><img src="scout-mark-animated.svg" width="16" alt=""><figcaption>16px</figcaption></figure>
+      </div>
+      <small>live scale check</small>
+    </div>
+  </div>
+</section>
+
+<section>
   <h2>Black &amp; White (Monochrome)</h2>
-  <p class="lede">Single-colour vector geometry with zero gradients for 1-bit print, stickers, favicons, and CLI badges.</p>
+  <p class="lede">Single-colour vector geometry where the north-east outlier cell becomes a crisp hollow square — unmistakable in 1-bit print, stickers, and CLI badges.</p>
   <div class="grid g3">
     <div class="tile paper"><img src="scout-mark-bw-dark.svg" width="144" alt="scout mono black"><small>scout-mark-bw-dark.svg</small></div>
     <div class="tile ink"><img src="scout-mark-bw-light.svg" width="144" alt="scout mono white"><small>scout-mark-bw-light.svg</small></div>
@@ -274,13 +344,13 @@ figcaption{font:400 12px var(--mono);color:var(--faint)}
 
 <section>
   <h2>Construction</h2>
-  <p class="lede">Built on a 256 × 256 grid with rx = 52 outer fillets, two concentric diagnostic rings (R = 76 and R = 46), and a 45° NE sweep beam ending on a r = 9 target signal.</p>
+  <p class="lede">Built on a 256 × 256 grid with rx = 56 outer fillets and nine 36 × 36 (rx = 10) tiles on a 52px pitch (16px gutters). Peak animated drift (+10px, -10px) preserves a 12px inner fillet margin.</p>
   <div class="tile ink" style="padding:18px"><img src="construction.svg" width="840" alt="scout logo construction"></div>
 </section>
 
 <section>
   <h2>Clear space, sizes &amp; browser tabs</h2>
-  <p class="lede">Keep clear space at least 0.25× mark height. Below 24px, switch to <code>scout-favicon.svg</code> which simplifies the inner reticle to stay sharp at 16px.</p>
+  <p class="lede">Keep clear space at least 0.25× mark height. The 3×3 tile module holds crisp visual separation all the way down to 16×16px.</p>
   <div class="grid g2">
     <div class="tile ink"><span class="clear"><img src="scout-mark.svg" width="136" alt=""></span></div>
     <div class="tile ink">
@@ -292,8 +362,8 @@ figcaption{font:400 12px var(--mono);color:var(--faint)}
           <figure><img src="scout-favicon.svg" width="16" alt=""><figcaption>16</figcaption></figure>
         </div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
-          <div class="btab"><img src="scout-favicon.svg" width="16" height="16" alt=""><span>scout — WebMCP</span></div>
-          <div class="btab l"><img src="scout-favicon.svg" width="16" height="16" alt=""><span>scout — WebMCP</span></div>
+          <div class="btab"><img src="scout-favicon.svg" width="16" height="16" alt=""><span>scout — verification</span></div>
+          <div class="btab l"><img src="scout-favicon.svg" width="16" height="16" alt=""><span>scout — verification</span></div>
         </div>
       </div>
     </div>
@@ -317,15 +387,15 @@ figcaption{font:400 12px var(--mono);color:var(--faint)}
 
 <section class="type">
   <h2>Typography</h2>
-  <p class="lede">Google Sans Flex for UI copy and headings; Google Sans Mono for WebMCP tool names, JSON payloads, and latency receipts.</p>
-  <div class="row"><span>Display · 36/1.08</span><div style="font-size:34px;font-weight:600;letter-spacing:-.03em;line-height:1.1">Inspect preview deploys without booting local dev.</div></div>
-  <div class="row"><span>Body · 15/1.6</span><div style="font-size:15px;color:var(--dim)">Register 5 preview-only WebMCP diagnostic tools on your frontend and catch silent state bugs in 247ms.</div></div>
-  <div class="row"><span>Mono · 13/1.5</span><div style="font:500 13px/1.5 var(--mono);color:var(--ember)">diag_invariants · 3 failing · GET /api/catalog?tag=pro&amp;fail=1 -&gt; 500</div></div>
+  <p class="lede">Google Sans Flex for UI copy and headings; Google Sans Mono for layer IDs, finding receipts, and latency metrics.</p>
+  <div class="row"><span>Display · 36/1.08</span><div style="font-size:34px;font-weight:600;letter-spacing:-.03em;line-height:1.1">Catch bugs, races &amp; leaks in one sweep.</div></div>
+  <div class="row"><span>Body · 15/1.6</span><div style="font-size:15px;color:var(--dim)">Run 15 built-in verification layers across 4 planes — runtime browser, formal Spock/TLA+, static Semguard, and git-diff @mutant.</div></div>
+  <div class="row"><span>Mono · 13/1.5</span><div style="font:500 13px/1.5 var(--mono);color:var(--ember)">layers: a11y:wcag:0/3ms  sec:taint:3/6ms  chaos:race:3/2294ms  mutate:diff:1/730ms</div></div>
 </section>
 
 <section>
   <h2>Social / OG Card</h2>
-  <p class="lede">1200 × 630 vector Open Graph card showing the measured Chromium A/B receipt directly in the preview.</p>
+  <p class="lede">1200 × 630 vector Open Graph card using the Outlier Grid mark.</p>
   <div class="tile raise" style="padding:18px"><img src="scout-og.svg" alt="scout OG social card" style="border-radius:8px;width:100%"></div>
 </section>
 
@@ -335,7 +405,7 @@ figcaption{font:400 12px var(--mono);color:var(--faint)}
     ${Object.keys(files)
       .map(
         (name) =>
-          `<tr><td><a href="${name}" download>${name}</a></td><td style="color:var(--dim)">SVG vector asset</td></tr>`
+          `<tr><td><a href="${name}" download>${name}</a></td><td style="color:var(--dim)">${name.includes("animated") ? "Animated SVG vector asset (pure CSS translate3d + opacity, reduced-motion safe)" : "SVG vector asset"}</td></tr>`
       )
       .join("\n    ")}
   </table>

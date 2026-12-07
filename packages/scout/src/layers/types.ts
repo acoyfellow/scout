@@ -5,6 +5,69 @@ export type LayerCapability =
   | "network"
   | "keyboard"
   | "viewport"
+  | "multipage"
+  | "clock"
+  | "targets"
+
+export type ExclusiveResource = "clock" | "network" | "storage"
+
+export interface ActorHandle {
+  readonly id: string
+  readonly page: any
+  readonly cdp: any | null
+  readonly close: () => Promise<void>
+}
+
+export interface ActorPool {
+  readonly spawn: (opts?: { readonly sameContext?: boolean }) => Promise<ActorHandle>
+}
+
+export interface ClockController {
+  readonly install: (epochMs?: number) => Promise<void>
+  readonly advance: (deltaMs: number) => Promise<{
+    readonly nowMs: number
+    readonly fired: number
+    readonly pending: number
+    readonly errors: readonly string[]
+  }>
+  readonly now: () => Promise<number>
+}
+
+export interface TargetInfo {
+  readonly type: "worker" | "serviceworker" | "iframe"
+  readonly url: string
+}
+
+export interface TargetTracker {
+  readonly list: () => readonly TargetInfo[]
+  readonly onAttached: (cb: (t: TargetInfo) => void) => void
+}
+
+export type CanonicalDigestKind = "aria" | "storage" | "dom" | "styles"
+
+export interface DigestResult {
+  readonly kind: CanonicalDigestKind
+  readonly hash: string
+  readonly raw: string
+}
+
+export interface StorageSnapshot {
+  readonly url: string
+  readonly localStorage: Record<string, string>
+  readonly sessionStorage: Record<string, string>
+}
+
+export interface TraceEvent {
+  readonly seq: number
+  readonly tsMs: number
+  readonly type: string
+  readonly payload: Record<string, unknown>
+}
+
+export interface TraceBus {
+  readonly emit: (type: string, payload?: Record<string, unknown>) => void
+  readonly read: (type?: string) => readonly TraceEvent[]
+}
 
 export type FindingKind = "bug" | "perf"
 export type FindingSeverity = "critical" | "high" | "medium" | "low"
@@ -91,6 +154,20 @@ export interface LayerContext {
   readonly spockModel?: string | null
   readonly spockMap?: string | null
   readonly semguardRoot?: string | null
+  readonly mutateRepo?: string | null
+  readonly mutateTestCmd?: string | null
+  readonly mutateBase?: string | null
+  readonly mutateFile?: string | null
+  readonly seed?: string
+  readonly rng?: (label: string) => () => number
+  readonly clock?: ClockController
+  readonly actors?: ActorPool
+  readonly targets?: TargetTracker
+  readonly trace?: TraceBus
+  readonly quiesce?: (settleMs?: number) => Promise<void>
+  readonly digest?: (kind: CanonicalDigestKind) => Promise<DigestResult>
+  readonly snapshot?: () => Promise<StorageSnapshot>
+  readonly restore?: (snap: StorageSnapshot) => Promise<void>
   readonly discoveredActions: readonly {
     readonly name: string
     readonly examples?: readonly Record<string, unknown>[]
@@ -101,8 +178,10 @@ export interface ScoutLayer {
   readonly id: string
   readonly kind: "bug" | "perf" | "both"
   readonly needs: readonly LayerCapability[]
+  readonly exclusive?: readonly ExclusiveResource[]
   readonly beforeNavigate?: (ctx: LayerSetupContext) => Promise<void>
   readonly run: (ctx: LayerContext) => Promise<readonly ScoutFinding[]>
+  readonly shrink?: (finding: ScoutFinding, ctx: LayerContext) => Promise<ScoutFinding>
   readonly postProcess?: (
     findings: readonly ScoutFinding[],
     ctx: LayerContext

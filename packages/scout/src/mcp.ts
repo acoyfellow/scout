@@ -21,7 +21,7 @@ export const SCOUT_MCP_TOOLS: readonly McpToolSpec[] = [
         url: { type: "string", description: "Target URL to sweep" },
         pack: {
           type: "string",
-          enum: ["fast", "deep", "perf", "bugs", "all"],
+          enum: ["fast", "deep", "perf", "bugs", "a11y", "chaos", "agent", "frontier", "mutate", "all"],
           description: "Layer pack (default: fast)"
         },
         layers: {

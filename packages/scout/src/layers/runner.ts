@@ -1,15 +1,24 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
+import { a11yWcagLayer } from "./a11yWcag.ts"
+import { agentWebmcpLayer } from "./agentWebmcp.ts"
 import { cdpCoverageLayer } from "./cdpCoverage.ts"
+import { chaosRaceLayer } from "./chaosRace.ts"
+import { dstClockLayer } from "./dstClock.ts"
 import { framePacingLayer } from "./framePacing.ts"
 import { inputLatencyLayer } from "./inputLatency.ts"
 import { memLeaksLayer } from "./memLeaks.ts"
+import { metaSymmetryLayer } from "./metaSymmetry.ts"
+import { mutateDiffLayer } from "./mutateDiff.ts"
 import { netHygieneLayer } from "./netHygiene.ts"
 import { secHygieneLayer } from "./secHygiene.ts"
+import { secTaintLayer } from "./secTaint.ts"
 import { semguardLayer } from "./semguardLayer.ts"
 import { spockLayer } from "./spockLayer.ts"
+import { stateRoundtripLayer } from "./stateRoundtrip.ts"
 import { streamChaosLayer } from "./streamChaos.ts"
+import { syncTabsLayer } from "./syncTabs.ts"
 import { uiMatrixLayer } from "./uiMatrix.ts"
 import {
   makeFindingId,
@@ -28,21 +37,51 @@ export const BUILTIN_LAYERS: readonly ScoutLayer[] = [
   cdpCoverageLayer,
   netHygieneLayer,
   uiMatrixLayer,
+  a11yWcagLayer,
   secHygieneLayer,
+  secTaintLayer,
+  agentWebmcpLayer,
   framePacingLayer,
   inputLatencyLayer,
   memLeaksLayer,
   streamChaosLayer,
+  chaosRaceLayer,
+  stateRoundtripLayer,
+  dstClockLayer,
+  syncTabsLayer,
+  metaSymmetryLayer,
   spockLayer,
-  semguardLayer
+  semguardLayer,
+  mutateDiffLayer
 ]
 
 export const LAYER_PACKS: Record<string, readonly string[]> = {
-  fast: ["cdp:coverage", "net:hygiene", "ui:matrix", "sec:hygiene", "spec:spock", "static:semguard"],
+  fast: ["cdp:coverage", "net:hygiene", "ui:matrix", "a11y:wcag", "sec:hygiene", "spec:spock", "static:semguard"],
   deep: BUILTIN_LAYERS.map((l) => l.id),
   all: BUILTIN_LAYERS.map((l) => l.id),
   perf: ["cdp:coverage", "net:hygiene", "perf:frames", "perf:inp"],
-  bugs: ["ui:matrix", "sec:hygiene", "mem:leaks", "chaos:stream", "spec:spock", "static:semguard"]
+  bugs: [
+    "ui:matrix",
+    "a11y:wcag",
+    "sec:hygiene",
+    "sec:taint",
+    "agent:webmcp",
+    "mem:leaks",
+    "chaos:stream",
+    "chaos:race",
+    "state:roundtrip",
+    "meta:symmetry",
+    "dst:clock",
+    "sync:tabs",
+    "spec:spock",
+    "static:semguard",
+    "mutate:diff"
+  ],
+  a11y: ["a11y:wcag", "ui:matrix"],
+  chaos: ["chaos:race", "chaos:stream"],
+  agent: ["agent:webmcp", "sec:taint"],
+  frontier: ["state:roundtrip", "dst:clock", "sync:tabs", "meta:symmetry"],
+  mutate: ["mutate:diff"]
 }
 
 export const loadCustomLayers = async (cwd: string): Promise<readonly ScoutLayer[]> => {

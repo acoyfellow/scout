@@ -58,6 +58,7 @@ describe("scout layers spine", () => {
       "cdp:coverage",
       "net:hygiene",
       "ui:matrix",
+      "a11y:wcag",
       "sec:hygiene",
       "spec:spock",
       "static:semguard"

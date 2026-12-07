@@ -68,7 +68,8 @@ export const DEFAULT_SWEEP_LAYERS: readonly string[] = [
 
 export const ScoutModel = Schema.Struct({
   pageView: Schema.Literals(["arena", "docs"]),
-  docsQuadrant: Schema.Literals(["tutorial", "howto", "reference", "explanation"]),
+  docsQuadrant: Schema.Literals(["tutorial", "layers", "howto", "reference", "explanation"]),
+  docsPlaneFilter: Schema.Literals(["all", "runtime", "frontier", "formal", "static", "mutation"]),
   docsLoaded: Schema.Boolean,
   bugSilentPayload: Schema.Boolean,
   bugStaleRace: Schema.Boolean,
@@ -137,6 +138,7 @@ export const initialModel = (): ScoutModelType => {
   return {
     pageView: isDocsPath() ? "docs" : "arena",
     docsQuadrant: "tutorial",
+    docsPlaneFilter: "all",
     docsLoaded: false,
     bugSilentPayload: !clean,
     bugStaleRace: !clean,
@@ -177,7 +179,8 @@ export const initialModel = (): ScoutModelType => {
 
 export const ScoutMessage = UiSchema.TaggedEnum({
   SwitchedPageView: { view: Schema.Literals(["arena", "docs"]) },
-  SelectedDocsQuadrant: { quadrant: Schema.Literals(["tutorial", "howto", "reference", "explanation"]) },
+  SelectedDocsQuadrant: { quadrant: Schema.Literals(["tutorial", "layers", "howto", "reference", "explanation"]) },
+  SelectedDocsPlane: { plane: Schema.Literals(["all", "runtime", "frontier", "formal", "static", "mutation"]) },
   DocsReady: {},
   ToggledBug: {
     bug: Schema.Literals([
