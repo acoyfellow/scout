@@ -106,7 +106,12 @@ export const runPublicBrowserScan = async (
             return
           }
           const isNav = Boolean(req.isNavigationRequest?.())
-          const check = parsePublicScanUrl(reqUrl, { allowQuery: true, allowSubresourceDemoApi: !isNav })
+          const isDemoSub =
+            !isNav &&
+            reqUrl.startsWith("https://scout.customer0.dev/api/abomination/")
+          const check = isDemoSub
+            ? { ok: true as const, url: reqUrl, host: "scout.customer0.dev", slug: "scout.customer0.dev" }
+            : parsePublicScanUrl(reqUrl, { allowQuery: true })
           if (!check.ok) {
             if (req.isNavigationRequest?.()) {
               ssrfViolation = check.reason
@@ -150,7 +155,9 @@ export const runPublicBrowserScan = async (
       try {
         const resUrl = String(res.url?.() ?? "")
         if (resUrl && !resUrl.startsWith("data:") && !resUrl.startsWith("blob:")) {
-          const parsedRes = parsePublicScanUrl(resUrl, { allowQuery: true, allowSubresourceDemoApi: true })
+          const parsedRes = resUrl.startsWith("https://scout.customer0.dev/api/abomination/")
+            ? { ok: true as const, url: resUrl, host: "scout.customer0.dev", slug: "scout.customer0.dev" }
+            : parsePublicScanUrl(resUrl, { allowQuery: true })
           if (!parsedRes.ok || !allowedHosts.has(parsedRes.host)) {
             ssrfViolation = parsedRes.ok ? "Blocked unvalidated host response." : parsedRes.reason
             return
