@@ -81,14 +81,11 @@ mountScoutDiagnostics({
 
 const renderHero = (h: H, model: ScoutModelType) =>
   h.section.class("mx-auto max-w-3xl pt-14 pb-10 text-center sm:pt-20 sm:pb-12").children(
-    h.span
-      .class("inline-flex items-center rounded-full bg-[var(--glass)] px-3.5 py-1.5 text-[13px] leading-none text-[var(--ink)]")
-      .children("Browser Verification Engine"),
-    h.h2.class("mt-6 text-balance text-4xl font-normal leading-[1.06] tracking-[-0.03em] text-[var(--ink)] sm:text-[60px]").children(
-      "Paste any URL. Read the receipt."
+    h.h2.class("text-balance text-4xl font-normal leading-[1.06] tracking-[-0.03em] text-[var(--ink)] sm:text-[58px]").children(
+      "Runs a real browser against your URL."
     ),
     h.p.class("mx-auto mt-5 max-w-xl text-balance text-base leading-relaxed text-[var(--ink-muted)]").children(
-      "One Cloudflare Worker runs Browser Rendering across eight passive checks, caches the receipt in R2, and shows every measured layer."
+      "Checks JavaScript coverage, mobile overflow, accessibility, security headers, and idle DOM churn on Cloudflare Browser Rendering."
     ),
     h.form
       .on("submit", () => ScoutMessage.SubmittedPublicScan())
@@ -96,7 +93,7 @@ const renderHero = (h: H, model: ScoutModelType) =>
       .children(
         h.input
           .attr("type", "text")
-          .attr("placeholder", "Scan any live URL (e.g. linear.app)")
+          .attr("placeholder", "https://your-site.com")
           .attr("aria-label", "Public website URL to scan")
           .attr("data-testid", "public-scan-input")
           .prop("value", model.scanInput)
@@ -109,12 +106,12 @@ const renderHero = (h: H, model: ScoutModelType) =>
           .class(
             "cursor-pointer whitespace-nowrap rounded-full bg-[var(--btn-bg)] px-5 py-2.5 text-sm font-medium text-[var(--btn-ink)] transition hover:opacity-85 disabled:opacity-60"
           )
-          .children(model.scanBusy ? "Scanning..." : "Scan URL")
+          .children(model.scanBusy ? "Scanning..." : "Scan")
       ),
     model.scanError
       ? h.p.class("mt-3 text-sm text-[var(--outlier-text)]").children(model.scanError)
       : h.p.class("mt-3 text-[13px] text-[var(--ink-muted)]").children(
-          "Read-only passive sweep · cached report + screenshot at /r/<host>"
+          "Read-only checks · cached at /r/<host>"
         )
   )
 

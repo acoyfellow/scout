@@ -17,6 +17,6 @@
   <rect x="404" y="182" width="166" height="34" rx="17" fill="rgba(116,116,116,0.30)"/>
   <text x="487" y="204" text-anchor="middle" fill="#fbfef9" font-family="'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif" font-size="14" font-weight="400">Verification Engine</text>
   <text x="404" y="294" fill="#fbfef9" font-family="'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif" font-size="68" font-weight="400" letter-spacing="-2">scout</text>
-  <text x="404" y="352" fill="#858585" font-family="'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif" font-size="28" font-weight="400">Paste any URL. Read the receipt.</text>
+  <text x="404" y="352" fill="#858585" font-family="'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif" font-size="28" font-weight="400">Runs a real browser against your URL.</text>
   <text x="404" y="408" fill="#fbfef9" font-family="'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif" font-size="20" font-weight="400" opacity="0.65">scout.customer0.dev</text>
 </svg>

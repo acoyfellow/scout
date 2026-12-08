@@ -233,7 +233,7 @@ ${GRID_REST_TILES}
   <rect x="404" y="182" width="166" height="34" rx="17" fill="rgba(116,116,116,0.30)"/>
   <text x="487" y="204" text-anchor="middle" fill="${EINK}" font-family="${FONT}" font-size="14" font-weight="400">Verification Engine</text>
   <text x="404" y="294" fill="${EINK}" font-family="${FONT}" font-size="68" font-weight="400" letter-spacing="-2">scout</text>
-  <text x="404" y="352" fill="${GRAPHITE}" font-family="${FONT}" font-size="28" font-weight="400">Paste any URL. Read the receipt.</text>
+  <text x="404" y="352" fill="${GRAPHITE}" font-family="${FONT}" font-size="28" font-weight="400">Runs a real browser against your URL.</text>
   <text x="404" y="408" fill="${EINK}" font-family="${FONT}" font-size="20" font-weight="400" opacity="0.65">scout.customer0.dev</text>
 </svg>
 `
@@ -564,9 +564,9 @@ const brandHtml = () => `<!doctype html>
       <div class="hero-grid">
         <div>
           <span class="pill">Brand System · v2</span>
-          <h1>Quiet hardware. One signal.</h1>
+          <h1>Brand &amp; style system.</h1>
           <p class="lede">
-            Scout uses one typeface, two grounds, and a single optical outlier. Every surface stays calm so the one defect that matters cannot hide.
+            One typeface, light and dark monochrome grounds, and a single vermilion accent reserved for the logo outlier and real defects.
           </p>
         </div>
         <div class="hero-stage">
@@ -655,7 +655,7 @@ const brandHtml = () => `<!doctype html>
       <div class="type-spec">
         <div class="type-row">
           <div class="type-label">Display</div>
-          <div style="font-size:60px;line-height:1.06;letter-spacing:-0.03em;font-weight:400">Paste any URL.</div>
+          <div style="font-size:60px;line-height:1.06;letter-spacing:-0.03em;font-weight:400">Runs a real browser.</div>
           <div class="type-meta">60px / 1.06 / 400</div>
         </div>
         <div class="type-row">

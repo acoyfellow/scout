@@ -524,19 +524,15 @@
       ctx.fillStyle = VOID;
       ctx.fillRect(0, 0, W, H);
 
-      drawOutlierGrid(W / 2, 224, 96, easeOut(local / 0.95), true);
+      drawOutlierGrid(W / 2, 236, 96, easeOut(local / 0.95), true);
 
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = `400 54px ${FONT}`;
       ctx.fillStyle = EINK;
-      ctx.fillText("scout", W / 2, 336);
+      ctx.fillText("scout", W / 2, 356);
 
-      ctx.font = `400 22px ${FONT}`;
-      ctx.fillStyle = GRAPHITE;
-      ctx.fillText("Paste any URL. Read the receipt.", W / 2, 396);
-
-      drawPill(W / 2, 468, "scout.customer0.dev", EINK, VOID);
+      drawPill(W / 2, 434, "scout.customer0.dev", EINK, VOID);
 
       drawFilmGrain(t, 0.07);
       drawLetterbox();
