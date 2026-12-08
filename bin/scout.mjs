@@ -131,6 +131,7 @@ let viewportSpec = null
 let throttleSpec = null
 let vsUrl = null
 let benchRuns = 3
+let abPairs = 2
 let packName = null
 let explicitLayers = null
 let spockSpecFile = null
@@ -209,6 +210,11 @@ for (let i = 0; i < args.length; i++) {
   if (arg === "--runs") {
     const parsed = Number(args[++i])
     if (Number.isFinite(parsed) && parsed > 0) benchRuns = Math.min(10, Math.floor(parsed))
+    continue
+  }
+  if (arg === "--pairs") {
+    const parsed = Number(args[++i])
+    if (Number.isFinite(parsed) && parsed > 0) abPairs = Math.min(6, Math.floor(parsed))
     continue
   }
   if (arg === "--pack") {
@@ -1047,8 +1053,7 @@ try {
       usage()
       process.exit(2)
     }
-    const pairsRaw = Number(getFlag("--pairs") ?? 2)
-    const pairs = Number.isFinite(pairsRaw) && pairsRaw >= 1 ? Math.floor(pairsRaw) : 2
+    const pairs = Number.isFinite(abPairs) && abPairs >= 1 ? Math.floor(abPairs) : 2
     const customLayers = await loadCustomLayers(process.cwd())
     const allLayers = [...BUILTIN_LAYERS, ...customLayers]
     const activeLayers = resolveLayers(allLayers, packName ?? "perf", explicitLayers)

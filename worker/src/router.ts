@@ -536,7 +536,7 @@ export const handleFetch = async (request: Request, env: Env): Promise<Response>
   }
 
   if (url.pathname === "/abomination" || url.pathname === "/abomination/") {
-    const assetRes = await env.ASSETS.fetch(new Request(new URL("/abomination/index.html", url.origin), request))
+    const assetRes = await env.ASSETS.fetch(new Request(new URL("/abomination/", url.origin), { method: "GET" }))
     return withHeaders(assetRes, {
       "content-security-policy": DOCUMENT_CSP,
       "content-type": "text/html; charset=utf-8",

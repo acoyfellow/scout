@@ -80,7 +80,7 @@ describe("t3code-mined perf layers, alternating A/B runner, static perf-ui, and 
     }
     const pageRes = await handleFetch(new Request("https://scout.customer0.dev/abomination"), env)
     expect(pageRes.status).toBe(200)
-    expect(await pageRes.text()).toContain("/abomination/index.html")
+    expect(await pageRes.text()).toBe("<html>/abomination/</html>")
 
     const ordersRes = await handleFetch(new Request("https://scout.customer0.dev/api/abomination/orders?status=queued"), env)
     expect(ordersRes.status).toBe(200)
