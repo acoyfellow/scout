@@ -544,6 +544,15 @@ export const handleFetch = async (request: Request, env: Env): Promise<Response>
     })
   }
 
+  if (url.pathname === "/falsify" || url.pathname === "/falsify/") {
+    const assetRes = await env.ASSETS.fetch(new Request(new URL("/falsify/", url.origin), { method: "GET" }))
+    return withHeaders(assetRes, {
+      "content-security-policy": DOCUMENT_CSP,
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-cache"
+    })
+  }
+
   if (url.pathname === "/api/abomination/orders") {
     const status = url.searchParams.get("status") ?? "all"
     const q = (url.searchParams.get("q") ?? "").toLowerCase()
