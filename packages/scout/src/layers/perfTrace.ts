@@ -97,13 +97,13 @@ export const perfTraceLayer: ScoutLayer = {
         (a, b) => b.forcedStyleAndLayoutDuration - a.forcedStyleAndLayoutDuration
       )[0]
 
-      if (reflowScript && reflowScript.forcedStyleAndLayoutDuration >= 24) {
+      if (reflowScript && reflowScript.forcedStyleAndLayoutDuration >= 16) {
         if (!worstReflow || reflowScript.forcedStyleAndLayoutDuration > worstReflow.ms) {
           worstReflow = { entry, script: reflowScript, ms: reflowScript.forcedStyleAndLayoutDuration }
         }
       }
 
-      if (entry.duration >= 140 && entry.blockingDuration >= 90) {
+      if (entry.duration >= 100 && entry.blockingDuration >= 50) {
         const isBootOnly =
           topScript &&
           (topScript.invokerType === "classic-script" || topScript.invokerType === "module-script") &&
@@ -127,7 +127,7 @@ export const perfTraceLayer: ScoutLayer = {
         title: `Forced synchronous layout (${worstReflow.ms}ms) in ${blame}`,
         attribution: blame,
         detail: `Long animation frame (${worstReflow.entry.duration}ms total, ${worstReflow.entry.blockingDuration}ms blocking) spent ${worstReflow.ms}ms in forced style/layout inside ${blame}.`,
-        metric: { name: "forced_reflow_ms", value: worstReflow.ms, unit: "ms", threshold: 24 },
+        metric: { name: "forced_reflow_ms", value: worstReflow.ms, unit: "ms", threshold: 16 },
         fixHint: `Batch DOM writes before layout reads (offsetHeight/getBoundingClientRect) inside ${blame} or move reads to requestAnimationFrame.`,
         verifySpec: {
           url: ctx.url,

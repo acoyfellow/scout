@@ -1047,6 +1047,7 @@ try {
     }
     process.exitCode = out.comparison.deterministic ? 0 : 1
   } else if (cmd === "ab") {
+    injectMode = true
     const urlA = positional[1]
     const urlB = positional[2]
     if (!urlA || !urlB) {
