@@ -1109,7 +1109,7 @@ try {
         )
         return { durationMs: Date.now() - started, findingsCount: findings.length }
       } finally {
-        await session.close()
+        await session.context.close()
       }
     }
 
