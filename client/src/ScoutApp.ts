@@ -1046,8 +1046,8 @@ const ScoutAppBase = ScoutDef.make({
   view: (h, model) =>
     h.div.class("min-h-screen bg-[var(--bg)] text-[var(--ink)]").children(
       h.div.class("mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-10").children(
-        h.header.class("sticky top-5 z-30 flex justify-center").children(
-          h.div.class("inline-flex flex-wrap items-center justify-center gap-5 rounded-full border border-[var(--border)] bg-[var(--nav-bg)] px-4 py-2 backdrop-blur-md").children(
+        h.header.class(`sticky top-5 z-30 mx-auto w-full ${model.pageView === "docs" ? "max-w-5xl" : "max-w-3xl"}`).children(
+          h.div.class("flex w-full flex-wrap items-center justify-between gap-4 rounded-full border border-[var(--border)] bg-[var(--nav-bg)] px-5 py-2.5 backdrop-blur-md").children(
             h.button
               .attr("type", "button")
               .on("click", ScoutMessage.SwitchedPageView({ view: "arena" }))

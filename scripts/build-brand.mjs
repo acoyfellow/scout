@@ -314,20 +314,23 @@ const brandHtml = () => `<!doctype html>
       position: sticky;
       top: 20px;
       z-index: 40;
-      display: flex;
-      justify-content: center;
-      padding: 0 20px;
+      padding: 0 24px;
     }
     .nav-pill {
-      display: inline-flex;
+      max-width: 1120px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 20px;
+      justify-content: space-between;
+      gap: 16px;
       background: var(--nav-bg);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
       border: 1px solid var(--line);
       border-radius: 9999px;
-      padding: 8px 16px 8px 10px;
+      padding: 10px 18px 10px 14px;
     }
     .nav-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; letter-spacing: -0.02em; }
     .nav-links { display: flex; align-items: center; gap: 16px; font-size: 14px; color: var(--graphite); }
