@@ -105,7 +105,8 @@ export const runPublicBrowserScan = async (
             req.abort("blockedbyclient").catch(() => {})
             return
           }
-          const check = parsePublicScanUrl(reqUrl, { allowQuery: true })
+          const isNav = Boolean(req.isNavigationRequest?.())
+          const check = parsePublicScanUrl(reqUrl, { allowQuery: true, allowSubresourceDemoApi: !isNav })
           if (!check.ok) {
             if (req.isNavigationRequest?.()) {
               ssrfViolation = check.reason
@@ -149,7 +150,7 @@ export const runPublicBrowserScan = async (
       try {
         const resUrl = String(res.url?.() ?? "")
         if (resUrl && !resUrl.startsWith("data:") && !resUrl.startsWith("blob:")) {
-          const parsedRes = parsePublicScanUrl(resUrl, { allowQuery: true })
+          const parsedRes = parsePublicScanUrl(resUrl, { allowQuery: true, allowSubresourceDemoApi: true })
           if (!parsedRes.ok || !allowedHosts.has(parsedRes.host)) {
             ssrfViolation = parsedRes.ok ? "Blocked unvalidated host response." : parsedRes.reason
             return
