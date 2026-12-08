@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Web app state-machine & browser bug verifier with 19 built-in layers, ~2s verify receipts, failure capsule replay, and self-ratcheting guards.",
+  "description": "Web app state-machine & browser bug verifier with 23 built-in layers, ~2s verify receipts, failure capsule replay, and self-ratcheting guards.",
   "license": "MIT",
   "bin": {
     "scout": "./bin/scout.dist.mjs"
