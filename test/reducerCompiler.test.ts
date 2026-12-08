@@ -86,8 +86,8 @@ function step(state, action) {
 describe("TypeScript/JS AST -> Differentiable Circuit Compiler (reducerCompiler)", () => {
   it("compiles plain JS reducer with 100% parity against native JS execution", () => {
     const compiled = compileReducerToCircuit(BUGGY_BILLING_REDUCER)
-    let sExact = { balance: 120, quota: 5, streak: 0, locked: 0 }
-    let sNative = { ...sExact }
+    let sExact: Record<string, number> = { balance: 120, quota: 5, streak: 0, locked: 0 }
+    let sNative: Record<string, number> = { ...sExact }
     const actions = [
       { withdraw: 1, refund: 0, retry: 0, lock: 0, applyPromo: 0 },
       { withdraw: 1, refund: 0, retry: 1, lock: 0, applyPromo: 0 },
