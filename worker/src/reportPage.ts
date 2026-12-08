@@ -8,10 +8,36 @@ const esc = (s: string): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;")
 
-export const renderBadgeSvg = (report: PublicScanReport): string => {
-  const rightText = `${report.grade} · ${report.findings.length === 0 ? "0 issues" : `${report.findings.length} ${report.findings.length === 1 ? "finding" : "findings"}`}`
-  const rightColor = report.findings.length === 0 ? "#fbfef9" : "#e85d24"
-  const rightInk = report.findings.length === 0 ? "#141414" : "#fbfef9"
+export const shellQuote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`
+
+const formatAge = (iso: string): string => {
+  const diffSec = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000))
+  if (diffSec < 60) return `${diffSec}s ago`
+  const min = Math.round(diffSec / 60)
+  if (min < 60) return `${min}m ago`
+  const hr = Math.round(min / 60)
+  return `${hr}h ago`
+}
+
+export const renderBadgeSvg = (report: PublicScanReport | null): string => {
+  const isIncomplete = report?.grade === "INCOMPLETE"
+  const rightText = !report
+    ? "unscanned"
+    : isIncomplete
+      ? "incomplete"
+      : `${report.grade} · ${report.findings.length === 0 ? "0 issues" : `${report.findings.length} ${report.findings.length === 1 ? "finding" : "findings"}`}`
+  const rightColor = !report || isIncomplete
+    ? "#2b2b2b"
+    : report.grade === "A+" || report.grade === "A"
+      ? "#fbfef9"
+      : report.grade === "B" || report.grade === "C"
+        ? "#b45309"
+        : "#c2410c"
+  const rightInk = !report || isIncomplete
+    ? "#fbfef9"
+    : report.grade === "A+" || report.grade === "A"
+      ? "#141414"
+      : "#fbfef9"
   const rightW = Math.max(92, rightText.length * 7.2 + 22)
   const leftW = 72
   const totalW = Math.round(leftW + rightW)
@@ -39,15 +65,17 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
   const reportUrl = `${origin}/r/${encodeURIComponent(report.slug)}`
   const shotUrl = `${origin}/r/${encodeURIComponent(report.slug)}/shot.jpg`
   const badgeUrl = `${origin}/badge/${encodeURIComponent(report.slug)}.svg`
-  const cliCmd = `npx github:acoyfellow/scout sweep ${report.url} --inject --agent`
+  const cliCmd = `npx github:acoyfellow/scout sweep ${shellQuote(report.url)} --inject --agent`
   const mdBadge = `[![scout](${badgeUrl})](${reportUrl})`
-  const hasFaults = report.findings.length > 0
+  const hasFaults = report.findings.length > 0 || report.grade === "INCOMPLETE"
+  const scannedAge = formatAge(report.scannedAt)
 
   const layersRowsHtml = report.layers
     .map((l) => {
       const st = l.status ?? (l.findings === 0 ? "pass" : "fail")
-      const badgeCls = st === "pass" ? "st-pass" : "st-fail"
-      const badgeText = st === "pass" ? "PASS" : st === "warn" ? "WARN" : "FAIL"
+      const badgeCls =
+        st === "pass" ? "st-pass" : st === "warn" ? "st-warn" : st === "error" ? "st-err" : "st-fail"
+      const badgeText = st === "pass" ? "PASS" : st === "warn" ? "WARN" : st === "error" ? "ERROR" : "FAIL"
       const ms = typeof l.durationMs === "number" ? `${l.durationMs}ms` : "-"
       const out = l.output || (l.findings === 0 ? "0 findings" : `${l.findings} finding(s)`)
       return `<tr>
@@ -59,26 +87,32 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
     })
     .join("")
 
+  const m = report.metrics
   const findingsHtml =
-    report.findings.length === 0
+    report.grade === "INCOMPLETE"
       ? `<div class="pass-card">
-          <strong>0 findings across all ${report.layers.length} passive layers.</strong>
-          <p>Zero runtime console errors, zero failed requests, zero idle DOM churn, and clean mobile layout on cold load.</p>
+          <strong>Scan incomplete — one or more probes failed to collect data.</strong>
+          <p>Check the layer table above for probe errors and retry when the target is reachable.</p>
         </div>`
-      : report.findings
-          .map(
-            (f) => `<article class="finding">
-              <div class="finding-head">
-                <span class="pill-fault">${esc(f.severity)}</span>
-                <span class="layer-tag">${esc(f.layer)}</span>
-                <span class="attr">${esc(f.attribution)}</span>
-              </div>
-              <h3>${esc(f.title)}</h3>
-              <p class="detail">${esc(f.detail)}</p>
-              <p class="fix">Fix — ${esc(f.fixHint)}</p>
-            </article>`
-          )
-          .join("\n")
+      : report.findings.length === 0
+        ? `<div class="pass-card">
+            <strong>0 findings across all ${report.layers.length} passive layers.</strong>
+            <p>Measured on cold load: ${m.consoleErrors} console error(s) · ${m.failedRequests} failed request(s) · ${m.idleMutationsPerSec}/s idle DOM churn · ${m.mobileOverflowPx}px mobile overflow · ${m.unusedJsKb}KB (${m.unusedJsPct}%) unused JS.</p>
+          </div>`
+        : report.findings
+            .map(
+              (f) => `<article class="finding">
+                <div class="finding-head">
+                  <span class="pill-sev pill-${esc(f.severity)}">${esc(f.severity)}</span>
+                  <span class="layer-tag">${esc(f.layer)}</span>
+                  <span class="attr">${esc(f.attribution)}</span>
+                </div>
+                <h3>${esc(f.title)}</h3>
+                <p class="detail">${esc(f.detail)}</p>
+                <p class="fix">Fix — ${esc(f.fixHint)}</p>
+              </article>`
+            )
+            .join("\n")
 
   const ogDesc = `${report.host} scored ${report.grade} (${report.score}/100) on Scout: ${report.findings.length} finding(s), ${report.metrics.unusedJsKb}KB unused JS, ${report.metrics.idleMutationsPerSec}/s idle DOM mutations.`
 
@@ -87,6 +121,7 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
   <title>${esc(report.host)} — ${esc(report.grade)} (${report.score}/100) · scout</title>
   <meta name="description" content="${esc(ogDesc)}" />
   <link rel="canonical" href="${esc(reportUrl)}" />
@@ -146,10 +181,16 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
     .l-out{color:var(--ink)}
     .st{display:inline-block;padding:3px 10px;border-radius:9999px;font-size:12px;font-weight:500}
     .st-pass{background:var(--glass);color:var(--ink)}
+    .st-warn{background:#b45309;color:#fbfef9}
     .st-fail{background:var(--outlier);color:var(--outlier-ink)}
+    .st-err{background:#525252;color:#fbfef9}
     .finding{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:22px 24px;margin-bottom:12px}
     .finding-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
-    .pill-fault{background:var(--outlier);color:var(--outlier-ink);padding:3px 10px;border-radius:9999px;font-size:12px;font-weight:500;text-transform:uppercase}
+    .pill-sev{padding:3px 10px;border-radius:9999px;font-size:12px;font-weight:500;text-transform:uppercase}
+    .pill-critical{background:#991b1b;color:#fbfef9}
+    .pill-high{background:var(--outlier);color:var(--outlier-ink)}
+    .pill-medium{background:#b45309;color:#fbfef9}
+    .pill-low{background:var(--glass);color:var(--ink)}
     .layer-tag{background:var(--glass);color:var(--ink);padding:3px 10px;border-radius:9999px;font-size:12px}
     .attr{color:var(--ink-muted)}
     .finding h3{margin:12px 0 8px;font-size:18px;font-weight:500;letter-spacing:-.015em}
@@ -174,9 +215,11 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
       </a>
       <div class="nav-links">
         <a href="/docs">Docs</a>
-        <a href="/brand/">Brand</a>
-        <a href="https://github.com/acoyfellow/scout" target="_blank" rel="noreferrer">GitHub</a>
-        <button class="btn btn-glass" id="theme-toggle" type="button" aria-label="Toggle color theme" style="padding:5px 12px;font-size:12px">Theme</button>
+        <a href="/SKILL.md">SKILL.md</a>
+        <a href="https://github.com/acoyfellow/scout" target="_blank" rel="noreferrer" aria-label="GitHub" title="GitHub" style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9999px">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>
+        </a>
+        <button id="theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme" style="background:transparent;color:inherit;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9999px"></button>
       </div>
     </nav>
   </div>
@@ -210,9 +253,7 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
 
       <div class="card" style="padding:14px">
         <img class="shot" src="${esc(shotUrl)}" alt="Screenshot of ${esc(report.host)}" />
-        <div style="padding:12px 6px 2px;font-size:13px;color:var(--graphite)">
-          1280×800 · Cloudflare Browser Rendering
-        </div>
+        <div class="sub" style="margin-top:8px">Scanned ${esc(scannedAge)} · ${report.durationMs}ms · passive cold-load check</div>
       </div>
     </section>
 
@@ -266,6 +307,13 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
           btn.disabled = false;
           return;
         }
+        if (refresh && data.cached && data.cooldownRemainingSec > 0) {
+          const mins = Math.ceil(data.cooldownRemainingSec / 60);
+          errEl.textContent = "Cached report is fresh — re-scan unlocks in ~" + mins + "m.";
+          btn.textContent = "Scan URL";
+          btn.disabled = false;
+          return;
+        }
         window.location.href = data.reportUrl;
       } catch (e) {
         errEl.textContent = e instanceof Error ? e.message : "Network error";
@@ -285,7 +333,9 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
       if (a === "light" || a === "dark") return a;
       return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
     };
-    const syncThemeLabel = () => { themeBtn.textContent = currentTheme() === "dark" ? "Light" : "Dark"; };
+    const sunSvg = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+    const moonSvg = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>';
+    const syncThemeLabel = () => { themeBtn.innerHTML = currentTheme() === "dark" ? sunSvg : moonSvg; };
     syncThemeLabel();
     themeBtn.addEventListener("click", () => {
       const next = currentTheme() === "dark" ? "light" : "dark";

@@ -35,31 +35,36 @@ const args = process.argv.slice(2)
 const cmd = args[0]
 
 const usage = () => {
-  console.log(`scout — autonomous WebMCP bug hunter, differential PR oracle & TLA+ conformance driver
+  console.log(`scout — web app state-machine & browser bug verifier (${BUILTIN_LAYERS.length} built-in layers)
 
-Usage:
-  scout hunt <preview-url> [--inject] [--auto] [--steps N] [--throttle cpu=4,net=fast3g] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
-  scout diff <baseline-url> <candidate-url> [--inject] [--auto] [--steps N] [--throttle cpu=4,net=fast3g] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
-  scout diff-live <prod-url> <preview-url> [--pack fast|deep|a11y|bugs] [--layers id1,id2] [--inject] [--json]
-  scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--record out.webm] [--json]
-  scout bench <url> [--vs <baseline-url>] [--runs 3] [--steps 5] [--throttle cpu=4,net=fast3g] [--inject] [--header "Name: Value"] [--header-env "Name: VAR"] [--storage-state auth.json] [--cdp http://127.0.0.1:9222] [--json]
-  scout sweep <url> [--pack fast|deep|perf|bugs|a11y|chaos|agent|frontier|mutate] [--layers id1,id2] [--seed str] [--capsule out.json] [--spock File.spock] [--spock-model name] [--spock-map map.mjs] [--semguard dir] [--mutate dir] [--mutate-test cmd] [--mutate-file path] [--mutate-base ref] [--inject] [--throttle cpu=4,net=fast3g] [--agent] [--no-receipts] [--json]
+Core Commands:
+  scout sweep <url> [--pack fast|deep|all|perf|bugs|a11y|chaos|agent|frontier|mutate] [--layers id1,id2] [--seed str] [--capsule out.json] [--inject] [--agent] [--json]
   scout verify <finding-id-or-json> [--inject] [--json]
-  scout replay <capsule.json> [--inject] [--json]
-  scout selftest <url> [--inject] [--json]
+  scout diff-live <prod-url> <preview-url> [--pack fast|deep|a11y|bugs] [--layers id1,id2] [--inject] [--json]
   scout ratchet <finding-id-or-json> --before <path> --after <path> [--json]
   scout mcp
-  scout onboard <url> [--report /api/scout/report] [--pack fast|deep|perf|bugs] [--no-receipts] [--json]
+
+Additional Commands:
+  scout replay <capsule.json> [--inject] [--json]
+  scout selftest <url> [--inject] [--json]
+  scout hunt <preview-url> [--inject] [--auto] [--steps N] [--json]
+  scout diff <baseline-url> <candidate-url> [--inject] [--auto] [--json]
+  scout conform <preview-url> [--spec File.tla] [--config File.cfg] [--json]
+  scout bench <url> [--vs <baseline-url>] [--runs 3] [--json]
+  scout onboard <url> [--report /api/scout/report] [--pack fast|deep|perf|bugs] [--json]
 
 Env auth (avoids secrets in argv / ps):
   SCOUT_CF_ACCESS_TOKEN              Sent as cf-access-token header
   CF_ACCESS_CLIENT_ID / _SECRET      Sent as CF-Access-Client-Id / CF-Access-Client-Secret
+  --header-env "Name: VAR"           Read any header value from an environment variable
+  --cdp http://127.0.0.1:9222        Reuse an existing logged-in browser session
+  --storage-state auth.json          Load Playwright cookies/localStorage state
 
 Examples:
-  scout hunt https://scout.customer0.dev/
-  SCOUT_CF_ACCESS_TOKEN="$(cloudflared access token --app https://pr-42.preview.example.com)" scout hunt https://pr-42.preview.example.com --inject --auto
-  scout diff "https://scout.customer0.dev/?mode=clean" "https://scout.customer0.dev/"
-  scout conform "https://scout.customer0.dev/?mode=clean"`)
+  scout sweep https://your-site.com --inject --agent
+  scout verify <finding-id>
+  scout diff-live https://prod.example.com https://pr-42.example.com --inject --agent
+  scout mcp`)
 }
 
 if (cmd === "mcp") {

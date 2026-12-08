@@ -15,7 +15,8 @@ export interface WebMcpAuditInput {
   readonly formRequiredFields: readonly string[]
 }
 
-const DESTRUCTIVE_RE = /\b(delete|remove|drop|destroy|charge|pay|refund|transfer|revoke|reset)\b/i
+const DESTRUCTIVE_RE =
+  /(?:^|[^a-z])(delete|remove|drop|destroy|purge|charge|pay|refund|transfer|revoke|reset)(?:[^a-z]|$)/i
 
 const hashTool = (t: WebMcpToolSnapshot): string =>
   createHash("sha256")

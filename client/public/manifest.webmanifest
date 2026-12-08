@@ -50,9 +50,9 @@
       "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Brand Kit",
-      "short_name": "Brand",
-      "url": "/brand/",
+      "name": "Agent SKILL.md",
+      "short_name": "SKILL.md",
+      "url": "/SKILL.md",
       "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]

@@ -57,7 +57,8 @@ Tools exposed over JSON-RPC 2.0 stdio:
 ## Layer Packs
 
 - `fast` (default): `cdp:coverage`, `net:hygiene`, `ui:matrix`, `a11y:wcag`, `sec:hygiene`, `spec:spock`, `static:semguard`
-- `deep` / `all`: all 15 built-in layers
+- `deep` / `all`: all 19 built-in layers
+- `frontier`: `state:roundtrip`, `meta:symmetry`, `dst:clock`, `sync:tabs`
 - `perf`: `cdp:coverage`, `net:hygiene`, `perf:frames`, `perf:inp`
 - `bugs`: `ui:matrix`, `a11y:wcag`, `sec:hygiene`, `sec:taint`, `agent:webmcp`, `mem:leaks`, `chaos:stream`, `chaos:race`, `spec:spock`, `static:semguard`, `mutate:diff`
 - `a11y`: `ui:matrix`, `a11y:wcag`
@@ -65,55 +66,64 @@ Tools exposed over JSON-RPC 2.0 stdio:
 - `agent`: `sec:taint`, `agent:webmcp`
 - `mutate`: `mutate:diff`
 
-## Built-in Layers (15)
+## Built-in Layers (19)
 
 ### 1. `cdp:coverage` (Runtime | `fast`, `perf`, `deep`)
-Measures V8 byte-level unused JavaScript and CSS per bundle via CDP `Profiler.startPreciseCoverage` and `CSS.startRuleUsageTracking`. Normalizes content hashes (`index-a1b2c3.js` -> `index.js`) so `scout verify` tracks the same asset across rebuilds.
+V8 byte-level unused JS/CSS per bundle (hash-normalized across rebuilds).
 
 ### 2. `net:hygiene` (Runtime | `fast`, `perf`, `deep`)
-Audits response headers and cold-boot network transfer for missing compression (`gzip`/`br`), duplicate identical cold-boot fetches, missing cache headers on hashed bundles, and eager cold-boot iframes.
+Missing compression, duplicate fetches, cache headers, and cold-boot iframes.
 
 ### 3. `ui:matrix` (Runtime | `fast`, `bugs`, `a11y`, `deep`)
-Checks desktop (`1280x900`) and mobile (`390x844`) horizontal overflow, keyboard `Tab` focus traps, interactive horizontal menu/tab switcher layout shifts (`>=8px` Y or `>=24px` X), and uncaught console/page errors.
+Desktop + mobile (390x844) overflow, Tab focus traps, menu shifts, and console/page errors.
 
 ### 4. `a11y:wcag` (Runtime | `fast`, `bugs`, `a11y`, `deep`)
-Zero-dependency WCAG 2.2 AA audit (`5-40ms`): visible `<img>` missing `alt` (1.1.1), unnamed buttons/links/tabs (4.1.2), unlabeled form inputs (1.3.1), missing `<html lang>` (3.1.1), missing `<title>` (2.4.2), missing `<main>` landmark (1.3.1), skipped heading levels (1.3.1), duplicate DOM `id`s (4.1.1), touch targets `<24x24px` (2.5.8, excluding inline paragraph links), and gradient-aware color contrast `<4.5:1` / `<3:1` (1.4.3).
+WCAG 2.2 AA: alt, names, labels, landmarks, headings, dup IDs, 24px targets, and contrast.
 
 ### 5. `sec:hygiene` (Runtime | `fast`, `bugs`, `deep`)
-Detects deprecated/unrecognized CSP directives (`navigate-to`, `plugin-types`, `block-all-mixed-content`), mixed insecure HTTP subresources on HTTPS pages, `javascript:` href links, and leaked JWT/API keys in `window.location` or `localStorage`.
+Deprecated CSP directives, mixed HTTP content, javascript: links, and leaked secrets.
 
 ### 6. `sec:taint` (Runtime | `agent`, `bugs`, `deep`)
-Seeds deterministic canary `SCOUT_TAINT_9F3A` into inputs and hooks `innerHTML`/`insertAdjacentHTML` sinks plus hidden agent-readable channels. Flags `CRITICAL` DOM-XSS flows and `HIGH` agent prompt-injection flows (`aria-label`, `alt`, `title`, `hidden`, `display:none`, `opacity:0`, `font-size:0`). Zero false positives on static framework HTML writes.
+Canary taint into innerHTML/insertAdjacentHTML XSS sinks and hidden agent prompt-injection channels.
 
 ### 7. `agent:webmcp` (Runtime | `agent`, `bugs`, `deep`)
-Inspects `navigator.modelContext` (native or shim). Flags `CRITICAL` tool-poisoning rug-pulls (tool description/schema SHA-256 changed between registration and runtime), `HIGH` unconfirmed destructive/financial tools (no `confirm`/`dryRun` param or `annotations.destructiveHint`), `HIGH` form-vs-tool required schema drift, and missing descriptions.
+WebMCP tool-poisoning rug-pulls, unconfirmed destructive tools, and form-vs-schema drift.
 
 ### 8. `perf:frames` (Runtime | `perf`, `deep`)
-Measures 60fps `requestAnimationFrame` pacing during real wheel scrolling (`p50`, `p95`, `max`, and dropped `<30fps` frames).
+60fps requestAnimationFrame scroll pacing (p50/p95/max and dropped <30fps frames).
 
 ### 9. `perf:inp` (Runtime | `perf`, `deep`)
-Measures real click/type-to-double-`rAF` paint latency on visible interactive controls, attributing slow interactions to exact selectors.
+Real click/type-to-double-rAF paint latency on visible controls.
 
 ### 10. `mem:leaks` (Runtime | `bugs`, `deep`)
-Measures true-idle DOM mutations (`450ms` window before any Scout clicks) with exact element+attribute culprit attribution (e.g. `84x attr:x on rect`), plus a warmup + 3-cycle post-GC DOM/listener/heap monotonic growth check via CDP `HeapProfiler.collectGarbage`.
+True-idle DOM mutation storm culprit and 3-cycle post-GC DOM/listener/heap leak check.
 
 ### 11. `chaos:stream` (Runtime | `chaos`, `bugs`, `deep`)
-Toggles CDP offline/online network conditions mid-session and verifies clean UI recovery with zero uncaught errors.
+Offline/reconnect network fault recovery check.
 
 ### 12. `chaos:race` (Runtime | `chaos`, `bugs`, `deep`)
-Uses CDP `Fetch.requestPaused` to inject deterministic race faults:
-- `double_submit`: delays first non-GET mutation `450ms` and double-clicks submit; flags `>=2` concurrent mutations.
-- `out_of_order_race`: holds filter request #1 until request #2 settles, then releases #1; flags stale DOM overwrite.
-- `unhandled_5xx`: fulfills submit with HTTP `500`; flags uncaught rejections or stuck `aria-busy`/spinner states with no error alert.
+CDP Fetch double-submit, out-of-order stale response overwrite, and HTTP 500 stuck spinner check.
 
-### 13. `spec:spock` (Formal | `fast`, `bugs`, `deep`; 0ms no-op without `--spock`)
-Runs native `spock check --json` + live JSONL `spock trace - --json` (~130ms) with optional `--spock-model` and `--spock-map map.mjs` (`projectState`, `projectAction`).
+### 13. `state:roundtrip` (Frontier | `frontier`, `deep`)
+F5 reload state persistence drift and bfcache eligibility check.
 
-### 14. `static:semguard` (Static | `fast`, `bugs`, `deep`; 0ms no-op without `--semguard`)
-Runs native `semguard check --root <dir> --no-server --format json` and maps unbaselined AST/Datalog violations into ranked Scout findings.
+### 14. `dst:clock` (Frontier | `frontier`, `deep`)
+Deterministic virtual-clock DST rollover and timer drift check.
 
-### 15. `mutate:diff` (Mutation | `mutate`, `bugs`, `deep`; 0ms no-op without `--mutate`)
-Runs native `mutant run --line-range S-E` strictly on git-diff non-test `.ts`/`.tsx` hunks (hard budget: 25 mutants, cached in `.scout/cache/mutants/`). Catches 100%-covered lines with zero assertion protection. `scout verify <id>` re-runs only that single line/operator in ~300ms (fixed = killed).
+### 15. `sync:tabs` (Frontier | `frontier`, `deep`)
+Multi-tab BroadcastChannel/storage/logout convergence and deadlock check.
+
+### 16. `meta:symmetry` (Frontier | `frontier`, `deep`)
+Metamorphic open/close, filter toggle, and undo/redo state-symmetry invariants.
+
+### 17. `spec:spock` (Formal | `fast`, `bugs`, `deep`)
+Native spock check + live JSONL spock trace verification (~130ms).
+
+### 18. `static:semguard` (Static | `fast`, `bugs`, `deep`)
+Native semguard check --format json static AST/Datalog rules.
+
+### 19. `mutate:diff` (Mutation | `mutate`, `bugs`, `deep`)
+Native @mutant --line-range on git-diff hunks + cache + ~300ms single-mutant verify.
 
 ## Custom Repo Layers & Ratchet Guards
 

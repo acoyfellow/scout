@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it } from "vitest"
 import { mountScoutDiagnostics } from "../packages/scout/src/index"
 import {
   CHECKOUT_BROKEN_IDEMPOTENCY_CFG,
@@ -6,6 +6,7 @@ import {
   CHECKOUT_CONFORMANCE_PLAN,
   CHECKOUT_SAFE_CFG,
   CHECKOUT_TLA_SPEC,
+  initEverystateWasm,
   runConformanceHunt,
   runSpecGuidedChaos,
   runSpecModelCheck
@@ -146,6 +147,10 @@ const makeCheckoutHarness = (bugs: BugFlags) => {
 }
 
 describe("scout + everystate TLA+ integration", () => {
+  beforeAll(async () => {
+    await initEverystateWasm()
+  })
+
   it("model-checks Checkout.tla safe config and finds counterexamples on broken configs", () => {
     const safe = runSpecModelCheck(CHECKOUT_TLA_SPEC, CHECKOUT_SAFE_CFG, {
       id: "safe",

@@ -1,12 +1,14 @@
-import {
-  check as esCheck,
-  conform as esConform,
-  init as esInit,
-  type CheckResult,
-  type ConformResult,
-  type Observation
-} from "everystate"
+import type { CheckResult, ConformResult, Observation } from "everystate"
 import type { HuntStep, ScoutToolCaller } from "./hunter"
+
+let everystateModule: typeof import("everystate") | null = null
+
+const requireEverystate = (): typeof import("everystate") => {
+  if (!everystateModule) {
+    throw new Error("Call initEverystateWasm() before running TLA+ conformance checks.")
+  }
+  return everystateModule
+}
 
 export type TlaActionMapping = {
   readonly action: string
@@ -102,7 +104,10 @@ export type GuidedReplayReport = {
 export const initEverystateWasm = async (
   source?: WebAssembly.Module | BufferSource | Response | Promise<Response>
 ): Promise<void> => {
-  await esInit(source)
+  if (!everystateModule) {
+    everystateModule = await import("everystate")
+  }
+  await everystateModule.init(source)
 }
 
 const formatCheckTrace = (
@@ -126,7 +131,7 @@ export const runSpecModelCheck = (
   meta: { readonly id: string; readonly label: string }
 ): SpecModelCheckSummary => {
   const started = performance.now()
-  const { result, model } = esCheck({
+  const { result, model } = requireEverystate().check({
     root: bundle.root,
     modules: { ...bundle.modules },
     config
@@ -222,7 +227,7 @@ const checkObservationsAgainstSpec = (
   bundle: TlaSpecBundle,
   observations: readonly Observation[]
 ): ConformResult =>
-  esConform({
+  requireEverystate().conform({
     root: bundle.root,
     modules: { ...bundle.modules },
     config: bundle.config,
@@ -285,6 +290,7 @@ export const runConformanceHunt = async (
   bundle: TlaSpecBundle,
   steps: readonly HuntStep[]
 ): Promise<ConformHuntReport> => {
+  await initEverystateWasm()
   const started = performance.now()
   const modelCheck = runSpecModelCheck(bundle, bundle.config, {
     id: "safe",
@@ -330,6 +336,7 @@ export const runSpecGuidedChaos = async (
   call: ScoutToolCaller,
   bundle: TlaSpecBundle
 ): Promise<GuidedReplayReport> => {
+  await initEverystateWasm()
   const started = performance.now()
   const cases: GuidedReplayCase[] = []
   const brokenConfigs = bundle.brokenConfigs ?? []

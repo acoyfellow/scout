@@ -18,9 +18,11 @@ export const inputLatencyLayer: ScoutLayer = {
           const txt = (el.getAttribute("aria-label") || el.textContent || "").trim()
           return !/delete|remove|logout|sign out|send|submit|reset|clear|pay|order/i.test(txt)
         }
-        const buttons = Array.from(document.querySelectorAll("button:not([disabled]), [role='tab']"))
-          .filter(isSafe)
-          .slice(0, 2)
+        const safeButtons = Array.from(document.querySelectorAll("button:not([disabled]), [role='tab']")).filter(isSafe)
+        const stride = safeButtons.length > 6 ? Math.ceil(safeButtons.length / 6) : 1
+        const buttons = safeButtons
+          .filter((_, idx) => idx % stride === 0)
+          .slice(0, 6)
           .map((el) => {
             const r = el.getBoundingClientRect()
             const label = (el.getAttribute("aria-label") || el.textContent || el.tagName).trim().slice(0, 32)

@@ -20,7 +20,7 @@ npx github:acoyfellow/scout sweep https://your-app.example.com --inject --agent
 # Re-check one finding in ~2s using its saved receipt
 npx github:acoyfellow/scout verify <finding-id>
 
-# Deep sweep across all 15 built-in layers
+# Deep sweep across all 19 built-in layers
 npx github:acoyfellow/scout sweep https://your-app.example.com --inject --pack deep --agent
 
 # Prove Scout is sensitive (not blind) on your real app via seeded DOM/CDP faults

@@ -79,14 +79,28 @@ export const metaSymmetryLayer: ScoutLayer = {
       } else {
         const closeSel = (await ctx.page
           .evaluate(() => {
-            const btn = document.querySelector(
-              "[data-symmetry-close], [role='dialog'] button[aria-label*='close' i], dialog button[aria-label*='close' i], [role='dialog'] button"
-            )
+            const isVis = (el: Element) => {
+              const s = getComputedStyle(el)
+              if (s.display === "none" || s.visibility === "hidden") return false
+              const r = el.getBoundingClientRect()
+              return r.width > 0 && r.height > 0
+            }
+            const pool = Array.from(
+              document.querySelectorAll(
+                "[data-symmetry-close], [role='dialog'] button, dialog button"
+              )
+            ).filter(isVis)
+            const btn =
+              pool.find((b) => b.hasAttribute("data-symmetry-close")) ??
+              pool.find((b) =>
+                /close|cancel|dismiss|✕|×/i.test(`${b.getAttribute("aria-label") ?? ""} ${b.textContent ?? ""}`)
+              ) ??
+              pool[0]
             if (!btn) return null
             if (btn.id) return `#${btn.id}`
             const tid = btn.getAttribute("data-testid")
             if (tid) return `[data-testid="${tid}"]`
-            return "[data-symmetry-close]"
+            return null
           })
           .catch(() => null)) as string | null
 

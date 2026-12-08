@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "4-plane agent verification engine with 19 pluggable layers, ~2s verify receipts, failure capsule replay, and self-ratcheting guards.",
+  "description": "Web app state-machine & browser bug verifier with 19 built-in layers, ~2s verify receipts, failure capsule replay, and self-ratcheting guards.",
   "license": "MIT",
   "bin": {
     "scout": "./bin/scout.dist.mjs"
@@ -15,10 +15,16 @@
     "LICENSE"
   ],
   "scripts": {
-    "dev": "node scripts/copy-wasm.mjs && vite --config client/vite.config.ts --host 127.0.0.1 --port 5211",
-    "build": "node scripts/copy-wasm.mjs && node scripts/build-brand.mjs && node scripts/build-cli.mjs && vite build --config client/vite.config.ts",
+    "prepare": "node scripts/build-cli.mjs",
+    "prepack": "node scripts/build-cli.mjs",
+    "dev": "node scripts/copy-wasm.mjs && vite --config client/vite.config.ts --host 127.0.0.1 --port 5247",
+    "preview": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "build": "node scripts/copy-wasm.mjs && node scripts/sync-layer-docs.mjs && node scripts/build-brand.mjs && node scripts/build-cli.mjs && vite build --config client/vite.config.ts",
+    "sync:docs": "node scripts/sync-layer-docs.mjs",
     "build:cli": "node scripts/build-cli.mjs",
     "build:brand": "node scripts/build-brand.mjs",
+    "verify:pack": "node scripts/verify-pack.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "hunt": "node bin/scout.mjs hunt",

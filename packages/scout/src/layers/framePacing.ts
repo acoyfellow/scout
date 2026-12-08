@@ -57,6 +57,7 @@ export const framePacingLayer: ScoutLayer = {
       await ctx.page.waitForTimeout(70)
     }
     await ctx.page.mouse.wheel(0, -1040).catch(() => {})
+    await ctx.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {})
 
     const res = await probePromise
     if (!res || res.frames < 5) return findings

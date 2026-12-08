@@ -65,12 +65,20 @@ export const chaosRaceLayer: ScoutLayer = {
         const buttons = Array.from(document.querySelectorAll("button")).filter(isVis)
         const submitBtn =
           buttons.find((b) => b.hasAttribute("data-race-submit") || b.getAttribute("type") === "submit") ??
-          buttons.find((b) => /\b(submit|complete order|checkout|pay|create|save|send)\b/i.test(b.textContent ?? ""))
-        const filterBtns = buttons.filter((b) => b.hasAttribute("data-race-filter")).slice(0, 2)
+          buttons.find((b) =>
+            /\b(submit|complete order|checkout|pay|charge|deploy|publish|purchase|confirm|create|save|send|order)\b/i.test(
+              b.textContent ?? ""
+            )
+          )
+        const explicitFilters = buttons.filter((b) => b.hasAttribute("data-race-filter"))
+        const tablistFilters = Array.from(
+          document.querySelectorAll('[role="tablist"] button, button[role="tab"]')
+        ).filter(isVis)
+        const filterBtns = (explicitFilters.length >= 2 ? explicitFilters : tablistFilters).slice(0, 2)
         return {
           submitSelector: submitBtn ? desc(submitBtn) : null,
-          filterSelectors: filterBtns.map((b) => ({
-            selector: desc(b),
+          filterSelectors: filterBtns.map((b, idx) => ({
+            selector: desc(b) === "button" ? `[role="tablist"] button:nth-of-type(${idx + 1})` : desc(b),
             label: (b.textContent ?? "").trim()
           }))
         }

@@ -1,3 +1,5 @@
+import { BUILTIN_LAYER_COUNT, LAYER_CATALOG } from "../../packages/scout/src/layers/catalog"
+
 export type DocsQuadrantId = "tutorial" | "layers" | "howto" | "reference" | "explanation"
 export type DocsPlaneId = "all" | "runtime" | "frontier" | "formal" | "static" | "mutation"
 
@@ -93,7 +95,7 @@ export const DOCS_QUADRANTS: readonly DocsQuadrant[] = [
             code: `npx github:acoyfellow/scout sweep https://scout.customer0.dev/ --inject --agent
 npx github:acoyfellow/scout verify f_ea213231
 
-# Deep pass across all 15 built-in layers
+# Deep pass across all ${BUILTIN_LAYER_COUNT} built-in layers
 npx github:acoyfellow/scout sweep https://scout.customer0.dev/ --inject --pack deep --agent`
           }
         ],
@@ -385,7 +387,7 @@ npx github:acoyfellow/scout sweep https://scout.customer0.dev/ --inject --pack d
       },
       {
         id: "layer-mutate-diff",
-        title: "15. mutate:diff — Plane #4 git-diff mutation testing via @mutant",
+        title: "19. mutate:diff — Plane #4 git-diff mutation testing via @mutant",
         lead: "Plane: Mutation · Packs: mutate, bugs, deep (0ms no-op without --mutate) · Primitive: Native mutant run --line-range S-E + .scout/cache/mutants/ content cache.",
         steps: [
           "Detects: Surviving operator mutations (< vs <=, && vs ||, return true vs false, === vs !==) strictly on git-changed non-test TypeScript hunks — catching 100%-covered lines that have zero real assertion protection.",
@@ -612,31 +614,15 @@ npx github:acoyfellow/scout sweep https://pr-42.example.com --storage-state auth
     id: "reference",
     label: "Reference",
     subtitle: "Information-oriented",
-    summary: "Complete reference for all 15 built-in layers, layer packs, CLI commands, and MCP tools.",
+    summary: `Complete reference for all ${BUILTIN_LAYER_COUNT} built-in layers, layer packs, CLI commands, and MCP tools.`,
     articles: [
       {
         id: "ref-layers",
-        title: "Built-in Layers (15)",
-        lead: "Select packs with --pack fast|deep|perf|bugs|a11y|chaos|agent|mutate|all or pick layers with --layers id1,id2.",
+        title: `Built-in Layers (${BUILTIN_LAYER_COUNT})`,
+        lead: "Select packs with --pack fast|deep|perf|bugs|a11y|chaos|agent|frontier|mutate|all or pick layers with --layers id1,id2.",
         table: {
           headers: ["Layer ID", "Plane", "Pack", "What it catches"],
-          rows: [
-            ["cdp:coverage", "Runtime", "fast, perf, deep", "V8 byte-level unused JS/CSS per bundle (hash-normalized)."],
-            ["net:hygiene", "Runtime", "fast, perf, deep", "Missing compression, duplicate fetches, cache headers, cold-boot iframes."],
-            ["ui:matrix", "Runtime", "fast, bugs, a11y, deep", "Desktop + mobile overflow, Tab traps, menu layout shifts, console/page errors."],
-            ["a11y:wcag", "Runtime", "fast, bugs, a11y, deep", "WCAG 2.2 AA: alt, labels, names, landmarks, headings, dup IDs, 24px targets, contrast."],
-            ["sec:hygiene", "Runtime", "fast, bugs, deep", "Deprecated CSP directives, mixed content, javascript: links, leaked secrets."],
-            ["sec:taint", "Runtime", "agent, bugs, deep", "Canary taint into innerHTML/insertAdjacentHTML XSS + hidden agent prompt-injection channels."],
-            ["agent:webmcp", "Runtime", "agent, bugs, deep", "WebMCP tool-poisoning rug-pulls, unconfirmed destructive tools, form-vs-schema drift."],
-            ["perf:frames", "Runtime", "perf, deep", "60fps rAF scroll pacing (p50/p95/max, dropped <30fps frames)."],
-            ["perf:inp", "Runtime", "perf, deep", "Real click/type-to-double-rAF paint latency on visible controls."],
-            ["mem:leaks", "Runtime", "bugs, deep", "True-idle DOM mutation storm culprit + 3-cycle post-GC leak check."],
-            ["chaos:stream", "Runtime", "chaos, bugs, deep", "Offline/reconnect fault recovery check."],
-            ["chaos:race", "Runtime", "chaos, bugs, deep", "CDP Fetch double-submit, out-of-order stale response overwrite, stuck 500 spinner."],
-            ["spec:spock", "Formal", "fast, bugs, deep", "Native spock check + live JSONL spock trace verification (~130ms)."],
-            ["static:semguard", "Static", "fast, bugs, deep", "Native semguard check --format json static rules."],
-            ["mutate:diff", "Mutation", "mutate, bugs, deep", "Native @mutant --line-range on git-diff hunks + cache + single-mutant verify."]
-          ]
+          rows: LAYER_CATALOG.map((l) => [l.id, l.plane, l.packs.join(", "), l.summary])
         }
       },
       {

@@ -41,23 +41,27 @@ npx github:acoyfellow/scout diff-live <prod-url> <preview-url> --inject
 | `bugs` | All bug layers (`ui:matrix`, `a11y:wcag`, `sec:*`, `agent:webmcp`, `mem:leaks`, `chaos:*`, `spec:spock`, `static:semguard`, `mutate:diff`) | Bug-focused hunt |
 | `mutate` | `mutate:diff` | Git-diff mutation testing via `@mutant` |
 
-## All 15 Built-in Layers
+## All 19 Built-in Layers
 
-1. **`cdp:coverage`** -- V8 unused JS/CSS bytes per bundle (hash-normalized across rebuilds).
-2. **`net:hygiene`** -- Missing compression, duplicate fetches, cache headers, cold-boot iframes.
-3. **`ui:matrix`** -- Desktop + mobile (`390x844`) overflow, Tab focus traps, interactive menu layout shifts, console/page errors.
-4. **`a11y:wcag`** -- Zero-dep WCAG 2.2 AA audit (`alt`, button names, form labels, `<html lang>`, `<title>`, `<main>`, heading order, duplicate IDs, `24x24px` touch targets, gradient-aware contrast).
-5. **`sec:hygiene`** -- Deprecated CSP directives, mixed HTTP content, `javascript:` links, leaked DOM/storage secrets.
-6. **`sec:taint`** -- Deterministic canary (`SCOUT_TAINT_9F3A`) into `innerHTML`/`insertAdjacentHTML` XSS sinks + hidden agent-readable prompt-injection channels (`aria-label`, `alt`, `hidden`, `display:none`).
-7. **`agent:webmcp`** -- `navigator.modelContext` tool-poisoning rug-pull detection (registration-time vs runtime SHA-256), unconfirmed destructive tools, form-vs-schema drift.
-8. **`perf:frames`** -- 60fps `rAF` scroll pacing (`p50`/`p95`/`max`, dropped `<30fps` frames).
-9. **`perf:inp`** -- Real click/type-to-double-rAF paint latency per visible control.
-10. **`mem:leaks`** -- Pre-click true-idle DOM mutation storm culprit + 3-cycle post-GC DOM/listener/heap leak detector.
-11. **`chaos:stream`** -- Offline/reconnect fault recovery check.
-12. **`chaos:race`** -- CDP `Fetch.requestPaused` double-submit (`2x` POST), out-of-order stale response overwrite, and HTTP `500` stuck spinner check.
-13. **`spec:spock`** -- Native `spock check` + live JSONL `spock trace` (~130ms; pass `--spock`, `--spock-model`, `--spock-map`).
-14. **`static:semguard`** -- Native `semguard check --no-server --format json` (pass `--semguard <dir>`).
-15. **`mutate:diff`** -- Native `mutant run --line-range` on git-diff TypeScript hunks + `.scout/cache/mutants/` cache + ~300ms single-mutant `scout verify` (pass `--mutate <dir> --mutate-test "<cmd>"`).
+1. **`cdp:coverage`** -- V8 byte-level unused JS/CSS per bundle (hash-normalized across rebuilds).
+2. **`net:hygiene`** -- Missing compression, duplicate fetches, cache headers, and cold-boot iframes.
+3. **`ui:matrix`** -- Desktop + mobile (390x844) overflow, Tab focus traps, menu shifts, and console/page errors.
+4. **`a11y:wcag`** -- WCAG 2.2 AA: alt, names, labels, landmarks, headings, dup IDs, 24px targets, and contrast.
+5. **`sec:hygiene`** -- Deprecated CSP directives, mixed HTTP content, javascript: links, and leaked secrets.
+6. **`sec:taint`** -- Canary taint into innerHTML/insertAdjacentHTML XSS sinks and hidden agent prompt-injection channels.
+7. **`agent:webmcp`** -- WebMCP tool-poisoning rug-pulls, unconfirmed destructive tools, and form-vs-schema drift.
+8. **`perf:frames`** -- 60fps requestAnimationFrame scroll pacing (p50/p95/max and dropped <30fps frames).
+9. **`perf:inp`** -- Real click/type-to-double-rAF paint latency on visible controls.
+10. **`mem:leaks`** -- True-idle DOM mutation storm culprit and 3-cycle post-GC DOM/listener/heap leak check.
+11. **`chaos:stream`** -- Offline/reconnect network fault recovery check.
+12. **`chaos:race`** -- CDP Fetch double-submit, out-of-order stale response overwrite, and HTTP 500 stuck spinner check.
+13. **`state:roundtrip`** -- F5 reload state persistence drift and bfcache eligibility check.
+14. **`dst:clock`** -- Deterministic virtual-clock DST rollover and timer drift check.
+15. **`sync:tabs`** -- Multi-tab BroadcastChannel/storage/logout convergence and deadlock check.
+16. **`meta:symmetry`** -- Metamorphic open/close, filter toggle, and undo/redo state-symmetry invariants.
+17. **`spec:spock`** -- Native spock check + live JSONL spock trace verification (~130ms).
+18. **`static:semguard`** -- Native semguard check --format json static AST/Datalog rules.
+19. **`mutate:diff`** -- Native @mutant --line-range on git-diff hunks + cache + ~300ms single-mutant verify.
 
 ## Additional Commands
 

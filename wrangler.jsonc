@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "scout",
   "main": "worker/src/index.ts",
-  "compatibility_date": "2026-10-01",
+  "compatibility_date": "2026-04-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
@@ -16,11 +16,29 @@
       "bucket_name": "scout-reports"
     }
   ],
+  "ratelimits": [
+    {
+      "name": "SCAN_RATE_LIMITER",
+      "namespace_id": "1001",
+      "simple": {
+        "limit": 8,
+        "period": 60
+      }
+    },
+    {
+      "name": "GLOBAL_SCAN_LIMITER",
+      "namespace_id": "1002",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    }
+  ],
   "assets": {
     "directory": "./client/dist",
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/", "/api/*", "/health", "/brand", "/docs", "/docs/*", "/r/*", "/badge/*", "/llms.txt", "/SKILL.md", "/manifest.webmanifest", "/sw.js"]
+    "run_worker_first": ["/", "/api/*", "/health", "/sensor.js", "/brand", "/docs", "/docs/*", "/r/*", "/badge/*", "/llms.txt", "/SKILL.md", "/manifest.webmanifest", "/sw.js"]
   }
 }

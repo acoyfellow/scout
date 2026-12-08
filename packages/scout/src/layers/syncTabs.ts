@@ -101,12 +101,22 @@ export const syncTabsLayer: ScoutLayer = {
 
       const logoutSel = (await ctx.page
         .evaluate(() => {
-          const btn = document.querySelector("[data-logout], button[data-testid*='logout' i]")
+          const isVis = (el: Element) => {
+            const s = getComputedStyle(el)
+            if (s.display === "none" || s.visibility === "hidden") return false
+            const r = el.getBoundingClientRect()
+            return r.width > 0 && r.height > 0
+          }
+          const explicit = document.querySelector("[data-logout], button[data-testid*='logout' i]")
+          const byText = Array.from(document.querySelectorAll("button, a")).find(
+            (el) => isVis(el) && /\b(sign\s*out|log\s*out|logout)\b/i.test(el.textContent ?? "")
+          )
+          const btn = explicit ?? byText
           if (!btn) return null
           if (btn.id) return `#${btn.id}`
           const tid = btn.getAttribute("data-testid")
           if (tid) return `[data-testid="${tid}"]`
-          return "[data-logout]"
+          return explicit ? "[data-logout]" : null
         })
         .catch(() => null)) as string | null
 
@@ -115,7 +125,11 @@ export const syncTabsLayer: ScoutLayer = {
           p
             .evaluate(() => {
               const el = document.querySelector("[data-auth-state]")
-              return el ? el.getAttribute("data-auth-state") : null
+              if (el) return el.getAttribute("data-auth-state")
+              const txt = (document.body?.innerText ?? "").toLowerCase()
+              if (/\bsigned\s+in\b|\blogged\s+in\b/.test(txt)) return "authed"
+              if (/\bsigned\s+out\b|\blogged\s+out\b/.test(txt)) return "logged-out"
+              return null
             })
             .catch(() => null)
 

@@ -1,4 +1,7 @@
 import puppeteer from "@cloudflare/puppeteer"
+import { fnv1aHex, isPrivateOrReservedIp, parsePublicScanUrl } from "./urlGuard.ts"
+
+export const PUBLIC_REPORT_SCHEMA_VERSION = 2
 
 export interface PublicScanFinding {
   readonly id: string
@@ -13,20 +16,22 @@ export interface PublicScanFinding {
 
 export interface PublicLayerOutput {
   readonly id: string
-  readonly status: "pass" | "warn" | "fail"
+  readonly status: "pass" | "warn" | "fail" | "error"
   readonly findings: number
   readonly durationMs: number
   readonly output: string
 }
 
 export interface PublicScanReport {
+  readonly schemaVersion: number
+  readonly scanId: string
   readonly slug: string
   readonly url: string
   readonly host: string
   readonly title: string
   readonly scannedAt: string
   readonly durationMs: number
-  readonly grade: "A+" | "A" | "B" | "C" | "D" | "F"
+  readonly grade: "A+" | "A" | "B" | "C" | "D" | "F" | "INCOMPLETE"
   readonly score: number
   readonly metrics: {
     readonly transferKb: number
@@ -43,17 +48,15 @@ export interface PublicScanReport {
   readonly findings: readonly PublicScanFinding[]
 }
 
-const makeId = (layer: string, key: string): string => {
-  let h = 0x811c9dc5
-  const s = `${layer}::${key}`
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i)
-    h = Math.imul(h, 0x01000193)
-  }
-  return `f_${(h >>> 0).toString(16).padStart(8, "0")}`
-}
+const makeId = (layer: string, key: string): string => `f_${fnv1aHex(`${layer}::${key}`)}`
 
-export const computeGrade = (findings: readonly PublicScanFinding[]): { grade: PublicScanReport["grade"]; score: number } => {
+export const computeGrade = (
+  findings: readonly PublicScanFinding[],
+  layers: readonly Pick<PublicLayerOutput, "status">[] = []
+): { grade: PublicScanReport["grade"]; score: number } => {
+  if (layers.some((l) => l.status === "error")) {
+    return { grade: "INCOMPLETE", score: 0 }
+  }
   let score = 100
   for (const f of findings) {
     if (f.severity === "critical") score -= 28
@@ -68,7 +71,8 @@ export const computeGrade = (findings: readonly PublicScanFinding[]): { grade: P
 
 export const runPublicBrowserScan = async (
   browserBinding: unknown,
-  target: { readonly url: string; readonly host: string; readonly slug: string }
+  target: { readonly url: string; readonly host: string; readonly slug: string },
+  opts?: { readonly extraHeaders?: Readonly<Record<string, string>> }
 ): Promise<{ readonly report: PublicScanReport; readonly screenshot: Uint8Array }> => {
   const t0 = Date.now()
   const browser = await puppeteer.launch(browserBinding as any)
@@ -76,15 +80,52 @@ export const runPublicBrowserScan = async (
   const consoleErrors: string[] = []
   const pageErrors: string[] = []
   const responses: { url: string; status: number; type: string; bytes: number; encoding: string; cacheControl: string; csp: string; hsts: string }[] = []
+  let ssrfViolation: string | null = null
 
   try {
     const page = await browser.newPage()
     await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 })
     await page.setUserAgent("Mozilla/5.0 (compatible; ScoutVerifier/0.1; +https://scout.customer0.dev)")
+    if (opts?.extraHeaders && Object.keys(opts.extraHeaders).length > 0) {
+      await page.setExtraHTTPHeaders({ ...opts.extraHeaders })
+    }
+
+    await page.setRequestInterception(true)
+    page.on("request", (req: any) => {
+      try {
+        const reqUrl = String(req.url?.() ?? "")
+        const method = String(req.method?.() ?? "GET").toUpperCase()
+        if (reqUrl.startsWith("data:") || reqUrl.startsWith("blob:")) {
+          req.continue().catch(() => {})
+          return
+        }
+        if (method !== "GET" && method !== "HEAD") {
+          req.abort("blockedbyclient").catch(() => {})
+          return
+        }
+        const check = parsePublicScanUrl(reqUrl, { allowQuery: true })
+        if (!check.ok) {
+          if (req.isNavigationRequest?.()) {
+            ssrfViolation = check.reason
+          }
+          req.abort("blockedbyclient").catch(() => {})
+          return
+        }
+        req.continue().catch(() => {})
+      } catch {
+        req.abort("blockedbyclient").catch(() => {})
+      }
+    })
 
     const cdp = await page.createCDPSession()
-    await cdp.send("Profiler.enable").catch(() => {})
-    await cdp.send("Profiler.startPreciseCoverage", { callCount: false, detailed: true }).catch(() => {})
+    let coverageError: string | null = null
+    let incompleteNavigation = false
+    try {
+      await cdp.send("Profiler.enable")
+      await cdp.send("Profiler.startPreciseCoverage", { callCount: false, detailed: true })
+    } catch {
+      coverageError = "CDP Profiler failed to initialize"
+    }
 
     page.on("pageerror", (err: unknown) => pageErrors.push(String(err instanceof Error ? err.message : err)))
     page.on("console", (msg: any) => {
@@ -92,6 +133,11 @@ export const runPublicBrowserScan = async (
     })
     page.on("response", (res: any) => {
       try {
+        const remoteIp = String(res.remoteAddress?.()?.ip ?? "")
+        if (remoteIp && isPrivateOrReservedIp(remoteIp)) {
+          ssrfViolation = "Blocked private or reserved network response."
+          return
+        }
         const headers = res.headers?.() ?? {}
         const cl = Number(headers["content-length"] ?? 0)
         responses.push({
@@ -108,9 +154,17 @@ export const runPublicBrowserScan = async (
     })
 
     await page.goto(target.url, { waitUntil: "networkidle2", timeout: 15000 }).catch(async () => {
+      if (ssrfViolation) throw new Error(ssrfViolation)
+      incompleteNavigation = true
       await page.goto(target.url, { waitUntil: "domcontentloaded", timeout: 12000 })
     })
+    if (ssrfViolation) {
+      throw new Error(ssrfViolation)
+    }
     await new Promise((r) => setTimeout(r, 600))
+    if (ssrfViolation) {
+      throw new Error(ssrfViolation)
+    }
 
     const shotRaw = (await page.screenshot({ type: "jpeg", quality: 78 })) as Uint8Array | Buffer
     const screenshot = shotRaw instanceof Uint8Array ? shotRaw : new Uint8Array(shotRaw)
@@ -121,53 +175,57 @@ export const runPublicBrowserScan = async (
     let unusedJsKb = 0
     let totalJsKb = 0
     let analyzedScripts = 0
-    try {
-      const cov = (await cdp.send("Profiler.takePreciseCoverage")) as {
-        result?: { url: string; functions: { ranges: { startOffset: number; endOffset: number; count: number }[] }[] }[]
-      }
-      for (const script of cov.result ?? []) {
-        if (!script.url || !script.url.startsWith("http")) continue
-        let maxEnd = 0
-        const used: [number, number][] = []
-        for (const fn of script.functions) {
-          for (const r of fn.ranges) {
-            if (r.endOffset > maxEnd) maxEnd = r.endOffset
-            if (r.count > 0) used.push([r.startOffset, r.endOffset])
+    if (!coverageError) {
+      try {
+        const cov = (await cdp.send("Profiler.takePreciseCoverage")) as {
+          result?: { url: string; functions: { ranges: { startOffset: number; endOffset: number; count: number }[] }[] }[]
+        }
+        for (const script of cov.result ?? []) {
+          if (!script.url || !script.url.startsWith("http")) continue
+          let maxEnd = 0
+          const used: [number, number][] = []
+          for (const fn of script.functions) {
+            for (const r of fn.ranges) {
+              if (r.endOffset > maxEnd) maxEnd = r.endOffset
+              if (r.count > 0) used.push([r.startOffset, r.endOffset])
+            }
+          }
+          if (maxEnd < 40_000) continue
+          analyzedScripts++
+          used.sort((a, b) => a[0] - b[0])
+          let covered = 0
+          let curS = -1
+          let curE = -1
+          for (const [s, e] of used) {
+            if (s > curE) {
+              if (curE > curS) covered += curE - curS
+              curS = s
+              curE = e
+            } else if (e > curE) curE = e
+          }
+          if (curE > curS) covered += curE - curS
+          const unused = Math.max(0, maxEnd - covered)
+          totalJsKb += maxEnd / 1024
+          unusedJsKb += unused / 1024
+          const pct = Math.round((unused / maxEnd) * 100)
+          if (unused >= 80_000 && pct >= 55) {
+            const shortUrl = new URL(script.url).pathname
+            findings.push({
+              id: makeId("cdp:coverage", shortUrl),
+              layer: "cdp:coverage",
+              kind: "perf",
+              severity: unused >= 180_000 ? "high" : "medium",
+              title: `Unused JS on boot: ${Math.round(unused / 1024)}KB (${pct}% of ${Math.round(maxEnd / 1024)}KB) in ${shortUrl}`,
+              attribution: shortUrl,
+              detail: `Parsed ${Math.round(maxEnd / 1024)}KB of JS on cold load, but ${Math.round(unused / 1024)}KB (${pct}%) never executed.`,
+              fixHint: `Code-split non-critical routes/widgets out of ${shortUrl} via dynamic import().`
+            })
           }
         }
-        if (maxEnd < 40_000) continue
-        analyzedScripts++
-        used.sort((a, b) => a[0] - b[0])
-        let covered = 0
-        let curS = -1
-        let curE = -1
-        for (const [s, e] of used) {
-          if (s > curE) {
-            if (curE > curS) covered += curE - curS
-            curS = s
-            curE = e
-          } else if (e > curE) curE = e
-        }
-        if (curE > curS) covered += curE - curS
-        const unused = Math.max(0, maxEnd - covered)
-        totalJsKb += maxEnd / 1024
-        unusedJsKb += unused / 1024
-        const pct = Math.round((unused / maxEnd) * 100)
-        if (unused >= 80_000 && pct >= 55) {
-          const shortUrl = new URL(script.url).pathname
-          findings.push({
-            id: makeId("cdp:coverage", shortUrl),
-            layer: "cdp:coverage",
-            kind: "perf",
-            severity: unused >= 180_000 ? "high" : "medium",
-            title: `Unused JS on boot: ${Math.round(unused / 1024)}KB (${pct}% of ${Math.round(maxEnd / 1024)}KB) in ${shortUrl}`,
-            attribution: shortUrl,
-            detail: `Parsed ${Math.round(maxEnd / 1024)}KB of JS on cold load, but ${Math.round(unused / 1024)}KB (${pct}%) never executed.`,
-            fixHint: `Code-split non-critical routes/widgets out of ${shortUrl} via dynamic import().`
-          })
-        }
+      } catch {
+        coverageError = "CDP coverage probe threw during collection"
       }
-    } catch {}
+    }
     const covMs = Date.now() - covStart
 
     const docRes = responses.find((r) => r.type === "document")
@@ -466,7 +524,6 @@ export const runPublicBrowserScan = async (
 
     const transferKb = Math.round(responses.reduce((sum, r) => sum + r.bytes, 0) / 1024)
     const unusedJsPct = totalJsKb > 0 ? Math.round((unusedJsKb / totalJsKb) * 100) : 0
-    const { grade, score } = computeGrade(findings)
 
     const dupCount = [...urlCounts.values()].filter((c) => c >= 3).length
     const statusFor = (id: string): "pass" | "warn" | "fail" => {
@@ -478,20 +535,21 @@ export const runPublicBrowserScan = async (
     const layers: PublicLayerOutput[] = [
       {
         id: "cdp:coverage",
-        status: statusFor("cdp:coverage"),
+        status: coverageError ? "error" : statusFor("cdp:coverage"),
         findings: findings.filter((f) => f.layer === "cdp:coverage").length,
         durationMs: covMs,
-        output:
-          analyzedScripts === 0
+        output: coverageError
+          ? coverageError
+          : analyzedScripts === 0
             ? "0 large (>40KB) JS bundles parsed on boot"
             : `${analyzedScripts} bundle(s) >=40KB analyzed · ${Math.round(unusedJsKb)}KB unused (${unusedJsPct}% of ${Math.round(totalJsKb)}KB)`
       },
       {
         id: "net:hygiene",
-        status: statusFor("net:hygiene"),
+        status: incompleteNavigation && statusFor("net:hygiene") === "pass" ? "warn" : statusFor("net:hygiene"),
         findings: findings.filter((f) => f.layer === "net:hygiene").length,
         durationMs: 1,
-        output: `${responses.length} requests (${transferKb}KB) · ${failedResponses.length} failed (4xx/5xx) · ${dupCount} duplicate fetch group(s)`
+        output: `${responses.length} requests (${transferKb}KB) · ${failedResponses.length} failed (4xx/5xx) · ${dupCount} duplicate fetch group(s)${incompleteNavigation ? " · fell back to domcontentloaded" : ""}`
       },
       {
         id: "ui:matrix",
@@ -537,12 +595,18 @@ export const runPublicBrowserScan = async (
       }
     ]
 
+    const { grade, score } = computeGrade(findings, layers)
+    const scannedAt = new Date().toISOString()
+    const scanId = fnv1aHex(`${target.slug}:${scannedAt}:${t0}`)
+
     const report: PublicScanReport = {
+      schemaVersion: PUBLIC_REPORT_SCHEMA_VERSION,
+      scanId,
       slug: target.slug,
       url: target.url,
       host: target.host,
       title: title || target.host,
-      scannedAt: new Date().toISOString(),
+      scannedAt,
       durationMs: Date.now() - t0,
       grade,
       score,

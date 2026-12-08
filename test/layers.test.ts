@@ -1,8 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 import { netHygieneLayer } from "../packages/scout/src/layers/netHygiene"
+import { DOCS_QUADRANTS } from "../client/src/docs"
+import { LAYER_CATALOG } from "../packages/scout/src/layers/catalog"
 import {
   BUILTIN_LAYERS,
   formatAgentReport,
@@ -155,5 +157,28 @@ describe("scout layers spine", () => {
     const b = stableAssetKey("https://app.example.com/__svelte/beta.b88c050b.js?v=a4fbcd40")
     expect(a).toBe("/__svelte/beta.*.js")
     expect(b).toBe(a)
+  })
+
+  it("keeps catalog, docs, SKILL.md, llms.txt, and package.json strictly synchronized with BUILTIN_LAYERS", () => {
+    const root = path.resolve(import.meta.dirname, "..")
+    const count = BUILTIN_LAYERS.length
+    expect(LAYER_CATALOG.map((l) => l.id)).toEqual(BUILTIN_LAYERS.map((l) => l.id))
+
+    const refQuad = DOCS_QUADRANTS.find((q) => q.id === "reference")
+    const refLayers = refQuad?.articles.find((a) => a.id === "ref-layers")
+    expect(refLayers?.title).toBe(`Built-in Layers (${count})`)
+    expect(refLayers?.table?.rows.length).toBe(count)
+
+    const skill = readFileSync(path.join(root, "client/public/SKILL.md"), "utf8")
+    const llms = readFileSync(path.join(root, "client/public/llms.txt"), "utf8")
+    const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as { description: string }
+
+    expect(skill).toContain(`All ${count} Built-in Layers`)
+    expect(llms).toContain(`Built-in Layers (${count})`)
+    expect(pkg.description).toContain(`${count} built-in layers`)
+    for (const layer of BUILTIN_LAYERS) {
+      expect(skill).toContain(`\`${layer.id}\``)
+      expect(llms).toContain(`\`${layer.id}\``)
+    }
   })
 })

@@ -580,6 +580,14 @@ export class CopyTextCmd extends Command.Service<CopyTextCmd>()("scout/CopyText"
   )
 }
 
+const mapPublicScanError = (status: number, rawError?: string): string => {
+  if (status === 400 && rawError) return rawError
+  if (status === 429) return "Rate limit reached — please wait a minute and try again."
+  if (status === 503) return "Live scanner is temporarily unavailable. Try again shortly."
+  if (status >= 500) return "Could not reach or scan this URL right now. Verify the site is public and retry."
+  return rawError || "Scan could not be completed. Please try again."
+}
+
 export class RunPublicScanCmd extends Command.Service<RunPublicScanCmd>()("scout/RunPublicScan", {
   args: { url: Schema.String },
   success: ScoutMessage
@@ -592,15 +600,15 @@ export class RunPublicScanCmd extends Command.Service<RunPublicScanCmd>()("scout
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ url })
         })
-        const data = (await res.json()) as { reportUrl?: string; error?: string }
+        const data = (await res.json().catch(() => ({}))) as { reportUrl?: string; error?: string }
         if (!res.ok || !data.reportUrl) {
-          return ScoutMessage.PublicScanFailed({ error: data.error || "Scan failed" })
+          return ScoutMessage.PublicScanFailed({ error: mapPublicScanError(res.status, data.error) })
         }
         window.location.href = data.reportUrl
         return ScoutMessage.ScoutReady()
-      } catch (err) {
+      } catch {
         return ScoutMessage.PublicScanFailed({
-          error: err instanceof Error ? err.message : "Network error"
+          error: "Network error reaching the scanner. Check your connection and retry."
         })
       }
     })

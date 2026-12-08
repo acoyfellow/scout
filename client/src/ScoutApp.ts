@@ -1,6 +1,7 @@
 import { Component, Head } from "@effect/ui"
 import { Html } from "@effect/ui/html"
 import { Layer } from "effect"
+import { BUILTIN_LAYER_COUNT } from "../../packages/scout/src/layers/catalog"
 import { renderAcmeCloudMock } from "./AcmeCloudMock"
 import type { DocsCodeBlock } from "./docs"
 import { tokenizeJson, tokenizeTs, type CodeToken } from "./highlight"
@@ -51,68 +52,128 @@ const MCP_SNIPPET = `{
 }`
 
 const SKILL_SNIPPET = `# Give any coding agent the Scout playbook
-curl -fsSL https://scout.customer0.dev/SKILL.md -o .agents/skills/scout/SKILL.md
+curl --create-dirs -fsSL https://scout.customer0.dev/SKILL.md -o .agents/skills/scout/SKILL.md
 
 # Or point an agent straight at machine-readable docs
 https://scout.customer0.dev/llms.txt
 https://scout.customer0.dev/SKILL.md`
 
-const AUTH_SNIPPET = `# Authenticated preview (secrets stay in env, never argv)
-SCOUT_CF_ACCESS_TOKEN="$(cloudflared access token --app https://pr-42.example.com)" \\
-  npx github:acoyfellow/scout sweep https://pr-42.example.com --inject --agent
-
-# Reuse an existing browser session via Chrome DevTools Protocol or storage state
+const AUTH_SNIPPET = `# Reuse an existing logged-in browser via Chrome DevTools Protocol or storage state
 npx github:acoyfellow/scout sweep https://pr-42.example.com --cdp http://127.0.0.1:9222 --inject
-npx github:acoyfellow/scout sweep https://pr-42.example.com --storage-state auth.json --inject`
+npx github:acoyfellow/scout sweep https://pr-42.example.com --storage-state auth.json --inject
 
-const DROP_IN_SNIPPET = `import { mountScoutDiagnostics } from "scout"
+# Or pass auth headers from environment variables (secrets never enter argv)
+npx github:acoyfellow/scout sweep https://pr-42.example.com --header-env "cf-access-token: SCOUT_CF_ACCESS_TOKEN" --inject`
 
-mountScoutDiagnostics({
-  appName: "acme-checkout-preview",
-  previewRef: "pr-42.acme-checkout.pages.dev",
-  getState: () => store.snapshot(),
-  reset: () => store.reset(),
-  actions: [
-    { name: "apply_coupon", description: "Apply promo", examples: [{ code: "SAVE50" }], run: ({ code }) => store.applyCoupon(code) },
-    { name: "select_filter", description: "Filter add-ons", examples: [{ tag: "pro" }, { tag: "security" }], run: ({ tag }) => store.load(tag) },
-    { name: "submit_checkout", description: "Submit order", examples: [{}], run: () => store.submit() }
-  ]
-})`
+const DROP_IN_SNIPPET = `npx github:acoyfellow/scout sweep https://your-site.com --inject --agent
+npx github:acoyfellow/scout verify <finding-id>
+npx github:acoyfellow/scout diff-live https://prod.example.com https://pr-42.example.com --inject --agent
+npx github:acoyfellow/scout mcp`
+
+const renderGithubIcon = (h: H) =>
+  h.svg
+    .attrs({
+      viewBox: "0 0 24 24",
+      width: "18",
+      height: "18",
+      fill: "currentColor",
+      "aria-hidden": "true"
+    })
+    .children(
+      h.path.attr(
+        "d",
+        "M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"
+      )
+    )
+
+const renderThemeIcon = (h: H, theme: "dark" | "light") =>
+  theme === "dark"
+    ? h.svg
+        .attrs({
+          viewBox: "0 0 24 24",
+          width: "17",
+          height: "17",
+          fill: "none",
+          stroke: "currentColor",
+          "stroke-width": "1.8",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "aria-hidden": "true"
+        })
+        .children(
+          h.circle.attrs({ cx: "12", cy: "12", r: "4" }),
+          h.path.attr("d", "M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41")
+        )
+    : h.svg
+        .attrs({
+          viewBox: "0 0 24 24",
+          width: "17",
+          height: "17",
+          fill: "none",
+          stroke: "currentColor",
+          "stroke-width": "1.8",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+          "aria-hidden": "true"
+        })
+        .children(h.path.attr("d", "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"))
 
 const renderHero = (h: H, model: ScoutModelType) =>
   h.section.class("mx-auto max-w-3xl pt-14 pb-10 text-center sm:pt-20 sm:pb-12").children(
-    h.h2.class("text-balance text-4xl font-normal leading-[1.06] tracking-[-0.03em] text-[var(--ink)] sm:text-[58px]").children(
-      "Runs a real browser against your URL."
+    h.h1.class("text-balance text-4xl font-normal leading-[1.06] tracking-[-0.03em] text-[var(--ink)] sm:text-[56px]").children(
+      "The bugs your tests click past."
     ),
-    h.p.class("mx-auto mt-5 max-w-xl text-balance text-base leading-relaxed text-[var(--ink-muted)]").children(
-      "Checks JavaScript coverage, mobile overflow, accessibility, security headers, and idle DOM churn on Cloudflare Browser Rendering."
+    h.p.class("mx-auto mt-5 max-w-2xl text-balance text-base leading-relaxed text-[var(--ink-muted)]").children(
+      "Scout puts your app in the states that happy-path tests skip and records what breaks."
     ),
     h.form
       .on("submit", () => ScoutMessage.SubmittedPublicScan())
+      .attr("aria-busy", model.scanBusy ? "true" : "false")
       .class("mx-auto mt-8 flex max-w-xl flex-col gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] p-2 sm:flex-row sm:items-center")
       .children(
         h.input
           .attr("type", "text")
           .attr("placeholder", "https://your-site.com")
-          .attr("aria-label", "Public website URL to scan")
+          .attr("aria-label", "Public website URL for quick cold-load scan")
           .attr("data-testid", "public-scan-input")
           .prop("value", model.scanInput)
+          .prop("readOnly", model.scanBusy)
           .on("input", (p) => ScoutMessage.ChangedScanInput({ value: p.value }))
-          .class("min-w-0 flex-1 bg-transparent px-4 py-2 text-sm text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)]"),
+          .class("min-w-0 flex-1 bg-transparent px-4 py-2 text-sm text-[var(--ink)] outline-none placeholder:text-[var(--ink-muted)] read-only:opacity-60"),
         h.button
           .attr("type", "submit")
           .attr("data-testid", "public-scan-submit")
           .prop("disabled", model.scanBusy)
           .class(
-            "cursor-pointer whitespace-nowrap rounded-full bg-[var(--btn-bg)] px-5 py-2.5 text-sm font-medium text-[var(--btn-ink)] transition hover:opacity-85 disabled:opacity-60"
+            "cursor-pointer whitespace-nowrap rounded-full bg-[var(--btn-bg)] px-5 py-2.5 text-sm font-medium text-[var(--btn-ink)] transition hover:opacity-85 disabled:cursor-wait disabled:opacity-60"
           )
-          .children(model.scanBusy ? "Scanning..." : "Scan")
+          .children(model.scanBusy ? "Scanning..." : "Scan a URL")
       ),
-    model.scanError
-      ? h.p.class("mt-3 text-sm text-[var(--outlier-text)]").children(model.scanError)
-      : h.p.class("mt-3 text-[13px] text-[var(--ink-muted)]").children(
-          "Read-only checks · cached at /r/<host>"
-        )
+    model.scanBusy
+      ? h.div
+          .attr("role", "status")
+          .attr("aria-live", "polite")
+          .attr("data-testid", "public-scan-status")
+          .class("mx-auto mt-3 inline-flex items-center gap-2 text-xs text-[var(--ink-muted)]")
+          .children(
+            h.span.class("inline-block h-2 w-2 animate-pulse rounded-full bg-[var(--outlier)]").children(),
+            h.span.children("Opening headless browser · checking coverage, overflow, a11y, and headers (5–15s)...")
+          )
+      : model.scanError
+        ? h.div
+            .attr("role", "alert")
+            .attr("data-testid", "public-scan-error")
+            .class("mx-auto mt-3 inline-flex flex-wrap items-center justify-center gap-3 text-sm text-[var(--outlier-text)]")
+            .children(
+              h.span.children(model.scanError),
+              h.button
+                .attr("type", "button")
+                .attr("data-testid", "public-scan-retry")
+                .on("click", ScoutMessage.SubmittedPublicScan())
+                .class("cursor-pointer rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1 text-xs font-medium text-[var(--ink)] transition hover:bg-[var(--surface-hover)]")
+                .children("Retry")
+            )
+        : h.span.class("hidden").children()
   )
 
 const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
@@ -130,16 +191,16 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
   const perfCount = model.sweepFindings.filter((f) => f.kind === "perf").length
   const hasRun = model.sweepDurationMs !== null
   const ringFor = (ctrl: string) =>
-    model.activeControl === ctrl ? " ring-2 ring-[#ea580c] ring-offset-2 ring-offset-white" : ""
+    model.activeControl === ctrl ? " ring-2 ring-[var(--outlier)] ring-offset-2 ring-offset-[var(--surface)]" : ""
 
   return h.section
     .attr("id", "demo")
-    .class("mx-auto max-w-3xl overflow-hidden rounded-[24px] border border-[var(--border)] bg-[var(--surface)] shadow-[0_14px_42px_-24px_rgba(26,22,20,0.24)]")
+    .class("w-full overflow-hidden rounded-[24px] border border-[var(--border)] bg-[var(--surface)]")
     .children(
       h.div.class("flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface-code)] px-5 py-3 text-[var(--ink-code)]").children(
         h.div.class("flex min-w-0 items-center gap-2.5 font-mono text-xs").children(
           h.span.class("rounded bg-[var(--outlier)] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white").children("Scout"),
-          h.span.class("truncate text-[#d6d3d1]").children("inspecting target preview"),
+          h.span.class("truncate text-[#d6d3d1]").children("interactive state-machine sweep"),
           h.span
             .class(
               `rounded-full px-2 py-0.5 text-[10px] font-medium ${
@@ -204,7 +265,7 @@ const renderUnifiedDemoWidget = (h: H, model: ScoutModelType) => {
         ),
         !hasRun
           ? h.div.class("font-mono text-[11px] text-[var(--ink-muted)]").children(
-              "Try Acme Cloud above or hit ▶ Run Scout to watch all 6 layers attack this target site live."
+              `Try Acme Cloud above or hit ▶ Run Scout to run all ${model.sweepEnabledLayers.length} enabled layers against this target.`
             )
           : model.sweepFindings.length === 0
             ? h.div
@@ -358,7 +419,7 @@ const renderConnectAgentCard = (h: H, model: ScoutModelType) => {
 
   return h.section
     .attr("id", "connect")
-    .class("mx-auto max-w-3xl overflow-hidden rounded-[24px] border border-[var(--border)] bg-[var(--surface)]")
+    .class("w-full overflow-hidden rounded-[24px] border border-[var(--border)] bg-[var(--surface)]")
     .children(
       h.div.class("border-b border-[var(--border)] bg-[var(--surface-2)] px-5 py-3.5").children(
         h.div.class("flex flex-wrap items-center justify-between gap-3").children(
@@ -416,7 +477,7 @@ const renderConnectAgentCard = (h: H, model: ScoutModelType) => {
         ),
         h.div.children(
           h.div.class("text-[10px] uppercase tracking-wider text-[var(--ink-muted)]").children("Layers"),
-          h.div.class("mt-0.5 text-[var(--ink)]").children("15 built-in + custom")
+          h.div.class("mt-0.5 text-[var(--ink)]").children(`${BUILTIN_LAYER_COUNT} built-in + custom`)
         )
       )
     )
@@ -426,8 +487,8 @@ const renderWorkflow = (h: H) => {
   const steps = [
     {
       num: "01",
-      title: "Zero-install or wrap once",
-      body: "Run with --inject on any URL, or add maybeInjectScoutPreview to your preview Worker."
+      title: "Zero-install CLI",
+      body: "Run npx github:acoyfellow/scout sweep <url> --inject --agent against any URL or PR preview."
     },
     {
       num: "02",
@@ -459,7 +520,7 @@ const renderFooterDrawer = (h: H, model: ScoutModelType) =>
         .attr("type", "button")
         .on("click", ScoutMessage.ToggledDisclosure({ panel: "sdk" }))
         .class("cursor-pointer py-1.5 text-[var(--ink-muted)] transition hover:text-[var(--ink)]")
-        .children(model.showSdkDrawer ? "Drop-in SDK ▴" : "Drop-in SDK ▾"),
+        .children(model.showSdkDrawer ? "CLI commands ▴" : "CLI commands ▾"),
       model.showSdkDrawer
         ? h.button
             .attr("type", "button")
@@ -475,7 +536,7 @@ const renderFooterDrawer = (h: H, model: ScoutModelType) =>
     model.showSdkDrawer
       ? h.pre
           .class("mt-3 overflow-x-auto rounded-xl bg-[var(--surface-code)] p-4 text-xs leading-6 text-[var(--ink-code)]")
-          .children(...renderTokens(h, tokenizeTs(DROP_IN_SNIPPET)))
+          .children(DROP_IN_SNIPPET)
       : h.span.class("hidden").children()
   )
 
@@ -1046,7 +1107,7 @@ const ScoutAppBase = ScoutDef.make({
   view: (h, model) =>
     h.div.class("min-h-screen bg-[var(--bg)] text-[var(--ink)]").children(
       h.div.class("mx-auto max-w-5xl px-5 py-8 sm:px-8 sm:py-10").children(
-        h.header.class(`sticky top-5 z-30 mx-auto w-full ${model.pageView === "docs" ? "max-w-5xl" : "max-w-3xl"}`).children(
+        h.header.class("sticky top-5 z-30 w-full").children(
           h.div.class("flex w-full flex-wrap items-center justify-between gap-4 rounded-full border border-[var(--border)] bg-[var(--nav-bg)] px-5 py-2.5 backdrop-blur-md").children(
             h.button
               .attr("type", "button")
@@ -1058,7 +1119,7 @@ const ScoutAppBase = ScoutDef.make({
                   .attr("alt", "scout")
                   .attr("width", "26")
                   .attr("height", "26"),
-                h.h1.class("text-[15px] font-medium tracking-[-0.02em] text-[var(--ink)]").children("scout")
+                h.span.class("text-[15px] font-medium tracking-[-0.02em] text-[var(--ink)]").children("scout")
               ),
             h.nav.attr("aria-label", "Primary").class("flex flex-wrap items-center gap-4 text-[14px]").children(
               model.pageView === "docs"
@@ -1082,10 +1143,6 @@ const ScoutAppBase = ScoutDef.make({
                 )
                 .children("Docs"),
               h.a
-                .attr("href", "/brand/")
-                .class("inline-flex items-center text-[var(--ink-muted)] transition hover:text-[var(--ink)]")
-                .children("Brand"),
-              h.a
                 .attr("href", "/SKILL.md")
                 .class("inline-flex items-center text-[var(--ink-muted)] transition hover:text-[var(--ink)]")
                 .children("SKILL.md"),
@@ -1093,15 +1150,18 @@ const ScoutAppBase = ScoutDef.make({
                 .attr("href", "https://github.com/acoyfellow/scout")
                 .attr("target", "_blank")
                 .attr("rel", "noreferrer")
-                .class("inline-flex items-center text-[var(--ink-muted)] transition hover:text-[var(--ink)]")
-                .children("GitHub"),
+                .attr("aria-label", "GitHub")
+                .attr("title", "GitHub")
+                .class("inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--ink-muted)] transition hover:bg-[var(--glass)] hover:text-[var(--ink)]")
+                .children(renderGithubIcon(h)),
               h.button
                 .attr("type", "button")
                 .attr("aria-label", "Toggle color theme")
+                .attr("title", "Toggle color theme")
                 .attr("data-testid", "theme-toggle")
                 .on("click", ScoutMessage.ToggledTheme())
-                .class("cursor-pointer rounded-full bg-[var(--glass)] px-3 py-1 text-[12px] font-medium text-[var(--ink)] transition hover:opacity-85")
-                .children(model.colorTheme === "dark" ? "Light" : "Dark")
+                .class("inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--ink-muted)] transition hover:bg-[var(--glass)] hover:text-[var(--ink)]")
+                .children(renderThemeIcon(h, model.colorTheme))
             )
           )
         ),
@@ -1111,7 +1171,7 @@ const ScoutAppBase = ScoutDef.make({
               renderHero(h, model),
               renderUnifiedDemoWidget(h, model),
               renderConnectAgentCard(h, model),
-              h.div.class("mx-auto max-w-3xl").children(
+              h.div.class("w-full").children(
                 renderWorkflow(h),
                 renderFooterDrawer(h, model)
               )
