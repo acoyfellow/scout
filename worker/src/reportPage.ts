@@ -114,7 +114,20 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
             )
             .join("\n")
 
-  const ogDesc = `${report.host} scored ${report.grade} (${report.score}/100) on Scout: ${report.findings.length} finding(s), ${report.metrics.unusedJsKb}KB unused JS, ${report.metrics.idleMutationsPerSec}/s idle DOM mutations.`
+  const displayTarget = (() => {
+    try {
+      const u = new URL(report.url)
+      const p = u.pathname.replace(/\/+$/, "")
+      return p ? `${report.host}${p}` : report.host
+    } catch {
+      return report.host
+    }
+  })()
+  const pageTitleLine =
+    report.title && report.title.trim() && report.title.trim().toLowerCase() !== report.host.toLowerCase()
+      ? report.title.trim()
+      : ""
+  const ogDesc = `${displayTarget} scored ${report.grade} (${report.score}/100) on Scout: ${report.findings.length} finding(s), ${report.metrics.unusedJsKb}KB unused JS, ${report.metrics.idleMutationsPerSec}/s idle DOM mutations.`
 
   return `<!doctype html>
 <html lang="en">
@@ -122,17 +135,17 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>${esc(report.host)} — ${esc(report.grade)} (${report.score}/100) · scout</title>
+  <title>${esc(displayTarget)} — ${esc(report.grade)} (${report.score}/100) · scout</title>
   <meta name="description" content="${esc(ogDesc)}" />
   <link rel="canonical" href="${esc(reportUrl)}" />
   <link rel="icon" href="/brand/scout-favicon.svg" type="image/svg+xml" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="${esc(report.host)} scored ${esc(report.grade)} (${report.score}/100) on Scout" />
+  <meta property="og:title" content="${esc(displayTarget)} scored ${esc(report.grade)} (${report.score}/100) on Scout" />
   <meta property="og:description" content="${esc(ogDesc)}" />
   <meta property="og:url" content="${esc(reportUrl)}" />
   <meta property="og:image" content="${esc(shotUrl)}" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="${esc(report.host)} — ${esc(report.grade)} (${report.score}/100) · scout" />
+  <meta name="twitter:title" content="${esc(displayTarget)} — ${esc(report.grade)} (${report.score}/100) · scout" />
   <meta name="twitter:description" content="${esc(ogDesc)}" />
   <meta name="twitter:image" content="${esc(shotUrl)}" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -151,21 +164,24 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
     .nav-links{display:flex;align-items:center;gap:16px;font-size:14px;color:var(--ink-muted)}
     .nav-links a:hover{color:var(--ink)}
     .wrap{max-width:1040px;margin:0 auto;padding:56px 24px 96px}
-    .hero{display:grid;grid-template-columns:1fr 340px;gap:28px;align-items:start}
-    @media(max-width:860px){.hero{grid-template-columns:1fr}}
-    .card{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:28px}
-    .grade-row{display:flex;align-items:center;gap:22px}
+    .hero{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
+    @media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+    .card{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:28px;min-width:0;overflow:hidden}
+    .grade-row{display:flex;align-items:center;gap:20px;min-width:0}
+    .grade-meta{min-width:0;flex:1}
     .grade{width:84px;height:84px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:500;letter-spacing:-.03em;flex-shrink:0;background:${hasFaults ? "var(--outlier)" : "var(--btn-bg)"};color:${hasFaults ? "var(--outlier-ink)" : "var(--btn-ink)"}}
-    .host{font-size:clamp(24px,3.2vw,34px);font-weight:400;letter-spacing:-.025em;line-height:1.1;word-break:break-all}
-    .sub{font-size:14px;color:var(--ink-muted);margin-top:8px}
-    .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:24px}
-    @media(max-width:600px){.metrics{grid-template-columns:repeat(2,1fr)}}
-    .m{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+    .host{font-size:clamp(22px,2.8vw,30px);font-weight:400;letter-spacing:-.025em;line-height:1.15;word-break:break-word}
+    .host a:hover{text-decoration:underline;text-underline-offset:4px}
+    .page-title{font-size:14px;color:var(--ink);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .sub{font-size:13px;color:var(--ink-muted);margin-top:6px}
+    .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:24px}
+    @media(max-width:600px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    .m{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0}
     .m-label{font-size:12px;color:var(--ink-muted)}
     .m-val{font-size:20px;font-weight:500;margin-top:6px;letter-spacing:-.02em}
     .shot{width:100%;border-radius:16px;border:1px solid var(--line);display:block;background:#000}
-    .cmd-box{margin-top:20px;background:var(--surface-code);border:1px solid var(--line);border-radius:9999px;padding:10px 12px 10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-    .cmd-box code{font-family:inherit;font-size:13px;color:var(--ink-code);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .cmd-box{margin-top:20px;background:var(--surface-code);border:1px solid var(--line);border-radius:9999px;padding:10px 12px 10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;max-width:100%}
+    .cmd-box code{font-family:inherit;font-size:13px;color:var(--ink-code);min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .btn{background:var(--btn-bg);color:var(--btn-ink);border:0;border-radius:9999px;padding:8px 16px;font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
     .btn:hover{opacity:.88}
     .btn-glass{background:var(--glass);color:var(--ink)}
@@ -229,8 +245,9 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
       <div class="card">
         <div class="grade-row">
           <div class="grade">${esc(report.grade)}</div>
-          <div>
-            <h1 class="host">${esc(report.host)}</h1>
+          <div class="grade-meta">
+            <h1 class="host"><a href="${esc(report.url)}" target="_blank" rel="noreferrer">${esc(displayTarget)}</a></h1>
+            ${pageTitleLine ? `<div class="page-title" title="${esc(pageTitleLine)}">${esc(pageTitleLine)}</div>` : ""}
             <div class="sub">${report.score} / 100 · ${report.durationMs}ms · ${esc(report.scannedAt.slice(0, 16).replace("T", " "))} UTC</div>
           </div>
         </div>

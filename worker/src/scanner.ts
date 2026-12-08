@@ -361,8 +361,10 @@ export const runPublicBrowserScan = async (
 
       const hiddenPromptHits: string[] = []
       const suspiciousRe = /(ignore previous|system prompt|you are now|disregard instructions|tool_call)/i
+      const skipTags = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "META", "LINK", "TITLE"])
       const scannedNodes = Array.from(document.querySelectorAll("*")).slice(0, 500)
       for (const el of scannedNodes) {
+        if (skipTags.has(el.tagName)) continue
         const s = getComputedStyle(el)
         const hidden = s.opacity === "0" || parseFloat(s.fontSize) <= 1 || s.display === "none"
         const txt = (el.getAttribute("aria-label") || (hidden ? el.textContent : "") || "").trim()
