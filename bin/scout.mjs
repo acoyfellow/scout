@@ -1095,21 +1095,13 @@ try {
             wsEvents: collector?.wsEvents ?? [],
             consoleLog: collector?.consoleLog ?? [],
             pageErrors: collector?.pageErrors ?? [],
-            spockSpec: spockPath,
-            spockModel: spockModelPath,
-            spockMap: spockMapPath,
-            semguardRoot,
-            mutateRepo: mutateRoot,
-            mutateTestCmd,
-            mutateBase,
-            mutateFile,
             discoveredActions: []
           },
-          { parallel: false }
+          []
         )
         return { durationMs: Date.now() - started, findingsCount: findings.length }
       } finally {
-        await session.context.close()
+        await session.finish()
       }
     }
 
