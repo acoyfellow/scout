@@ -72,7 +72,7 @@ const snapshotFormControls = async (page: any): Promise<FormControlSnap[]> =>
       els.forEach((el, idx) => {
         if (!isVis(el)) return
         const htmlEl = el as HTMLInputElement & HTMLButtonElement
-        if (htmlEl.type === "hidden") return
+        if (htmlEl.getAttribute("type") === "hidden") return
         const key =
           htmlEl.id
             ? `#${htmlEl.id}`
