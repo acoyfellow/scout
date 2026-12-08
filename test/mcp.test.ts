@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest"
 import { buildCliArgsForMcpTool, handleMcpRequest, SCOUT_MCP_TOOLS } from "../packages/scout/src/mcp.ts"
 
 describe("scout MCP stdio server", () => {
-  it("handles initialize and lists all four scout tools", async () => {
+  it("handles initialize and lists all five scout tools", async () => {
     const noop = async () => ({ stdout: "{}", exitCode: 0 })
     const init = await handleMcpRequest({ jsonrpc: "2.0", id: 1, method: "initialize" }, noop)
     expect(init?.result).toMatchObject({ serverInfo: { name: "scout" } })
 
     const list = await handleMcpRequest({ jsonrpc: "2.0", id: 2, method: "tools/list" }, noop)
     const tools = (list?.result as { tools: typeof SCOUT_MCP_TOOLS }).tools
-    expect(tools.map((t) => t.name)).toEqual(["scout_sweep", "scout_verify", "scout_bench", "scout_hunt"])
+    expect(tools.map((t) => t.name)).toEqual(["scout_sweep", "scout_verify", "scout_bench", "scout_ab", "scout_hunt"])
   })
 
   it("builds CLI argv cleanly and returns structured text output from tools/call", async () => {
