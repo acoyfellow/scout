@@ -547,7 +547,7 @@ const renderDocsCodeBlock = (h: H, block: DocsCodeBlock, copiedKey: string | nul
       h.button
         .attr("type", "button")
         .on("click", ScoutMessage.ClickedCopy({ key: block.id, text: block.code }))
-        .class("cursor-pointer text-[#a8a29e] transition hover:text-white")
+        .class("inline-flex min-h-[28px] cursor-pointer items-center px-1.5 text-[#a8a29e] transition hover:text-white")
         .children(copiedKey === block.id ? "Copied" : "Copy")
     ),
     h.pre
