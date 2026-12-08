@@ -111,7 +111,7 @@ const jsonMode = args.includes("--json")
 const agentMode = args.includes("--agent")
 const noReceipts = args.includes("--no-receipts")
 const autoMode = args.includes("--auto")
-const injectMode = args.includes("--inject")
+let injectMode = args.includes("--inject")
 const mutationsMode = args.includes("--mutations")
 const extraHeaders = {}
 if (process.env.SCOUT_CF_ACCESS_TOKEN) {
