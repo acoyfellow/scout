@@ -670,66 +670,74 @@
     let foundTrace = null
     let foundStates = null
     let evals = 0
-    const logits = new Float64Array(totalP)
-    const mArr = new Float64Array(totalP)
-    const vArr = new Float64Array(totalP)
-    for (let i = 0; i < totalP; i++) logits[i] = ((i * 37) % 11 - 5) * 0.08
+    let seedRng = 101
+    const nextInit = () => {
+      seedRng = (Math.imul(seedRng, 1664525) + 1013904223) >>> 0
+      return (seedRng / 0xffffffff - 0.5) * 1.4
+    }
 
-    for (let iter = 1; iter <= 90; iter++) {
-      evals++
-      const tau = Math.max(0.14, 1.8 * (1 - iter / 90) + 0.14)
-      const tape = new Tape()
-      let sNodes = {}
-      for (const [k, v] of Object.entries(init)) sNodes[k] = tape.leaf(v)
-      const lNodes = []
-      let minM = null
-      for (let t = 0; t < horizon; t++) {
-        const aNodes = {}
-        for (let j = 0; j < A; j++) {
-          const ln = tape.leaf(logits[t * A + j])
-          lNodes.push(ln)
-          aNodes[actionNames[j]] = tape.sigmoid(ln)
+    for (let restart = 0; restart < 4 && !foundTrace; restart++) {
+      const logits = new Float64Array(totalP)
+      const mArr = new Float64Array(totalP)
+      const vArr = new Float64Array(totalP)
+      for (let i = 0; i < totalP; i++) logits[i] = nextInit()
+
+      for (let iter = 1; iter <= 70; iter++) {
+        evals++
+        const tau = Math.max(0.14, 1.8 * (1 - iter / 70) + 0.14)
+        const tape = new Tape()
+        let sNodes = {}
+        for (const [k, v] of Object.entries(init)) sNodes[k] = tape.leaf(v)
+        const lNodes = []
+        let minM = null
+        for (let t = 0; t < horizon; t++) {
+          const aNodes = {}
+          for (let j = 0; j < A; j++) {
+            const ln = tape.leaf(logits[t * A + j])
+            lNodes.push(ln)
+            aNodes[actionNames[j]] = tape.sigmoid(ln)
+          }
+          sNodes = execStmtSmooth(fnAst.body, tape, {}, sNodes, aNodes, fnAst.p0, fnAst.p1, tau) || sNodes
+          let margin
+          if (invAst.k === "bin" && (invAst.op === ">=" || invAst.op === ">")) {
+            margin = tape.sub(evalAstSmooth(invAst.l, tape, {}, sNodes, {}, "state", "action", tau), evalAstSmooth(invAst.r, tape, {}, sNodes, {}, "state", "action", tau))
+          } else if (invAst.k === "bin" && (invAst.op === "<=" || invAst.op === "<")) {
+            margin = tape.sub(evalAstSmooth(invAst.r, tape, {}, sNodes, {}, "state", "action", tau), evalAstSmooth(invAst.l, tape, {}, sNodes, {}, "state", "action", tau))
+          } else if (invAst.k === "bin" && (invAst.op === "===" || invAst.op === "==")) {
+            margin = tape.scale(tape.abs(tape.sub(evalAstSmooth(invAst.l, tape, {}, sNodes, {}, "state", "action", tau), evalAstSmooth(invAst.r, tape, {}, sNodes, {}, "state", "action", tau)), tau), -1)
+          } else {
+            margin = tape.addC(evalAstSmooth(invAst, tape, {}, sNodes, {}, "state", "action", tau), -0.5)
+          }
+          if (!minM || margin.val < minM.val) minM = margin
         }
-        sNodes = execStmtSmooth(fnAst.body, tape, {}, sNodes, aNodes, fnAst.p0, fnAst.p1, tau) || sNodes
-        let margin
-        if (invAst.k === "bin" && (invAst.op === ">=" || invAst.op === ">")) {
-          margin = tape.sub(evalAstSmooth(invAst.l, tape, {}, sNodes, {}, "state", "action", tau), evalAstSmooth(invAst.r, tape, {}, sNodes, {}, "state", "action", tau))
-        } else if (invAst.k === "bin" && (invAst.op === "<=" || invAst.op === "<")) {
-          margin = tape.sub(evalAstSmooth(invAst.r, tape, {}, sNodes, {}, "state", "action", tau), evalAstSmooth(invAst.l, tape, {}, sNodes, {}, "state", "action", tau))
-        } else if (invAst.k === "bin" && (invAst.op === "===" || invAst.op === "==")) {
-          margin = tape.scale(tape.abs(tape.sub(evalAstSmooth(invAst.l, tape, {}, sNodes, {}, "state", "action", tau), evalAstSmooth(invAst.r, tape, {}, sNodes, {}, "state", "action", tau)), tau), -1)
-        } else {
-          margin = tape.addC(evalAstSmooth(invAst, tape, {}, sNodes, {}, "state", "action", tau), -0.5)
+        const loss = tape.softplus(minM, 2)
+        if (restart === 0) losses.push(loss.val)
+        tape.backward(loss)
+        for (let i = 0; i < totalP; i++) {
+          const g = lNodes[i].grad
+          mArr[i] = 0.9 * mArr[i] + 0.1 * g
+          vArr[i] = 0.999 * vArr[i] + 0.001 * g * g
+          const mh = mArr[i] / (1 - Math.pow(0.9, iter))
+          const vh = vArr[i] / (1 - Math.pow(0.999, iter))
+          logits[i] = Math.max(-8, Math.min(8, logits[i] - (0.35 * mh) / (Math.sqrt(vh) + 1e-8)))
         }
-        if (!minM || margin.val < minM.val) minM = margin
-      }
-      const loss = tape.softplus(minM, 2)
-      losses.push(loss.val)
-      tape.backward(loss)
-      for (let i = 0; i < totalP; i++) {
-        const g = lNodes[i].grad
-        mArr[i] = 0.9 * mArr[i] + 0.1 * g
-        vArr[i] = 0.999 * vArr[i] + 0.001 * g * g
-        const mh = mArr[i] / (1 - Math.pow(0.9, iter))
-        const vh = vArr[i] / (1 - Math.pow(0.999, iter))
-        logits[i] = Math.max(-8, Math.min(8, logits[i] - (0.35 * mh) / (Math.sqrt(vh) + 1e-8)))
-      }
-      let cur = { ...init }
-      const tr = []
-      const sts = []
-      for (let t = 0; t < horizon; t++) {
-        const act = {}
-        for (let j = 0; j < A; j++) act[actionNames[j]] = logits[t * A + j] >= 0 ? 1 : 0
-        cur = nativeStep(cur, act)
-        tr.push(act)
-        sts.push(cur)
-        if (!nativeInv(cur)) {
-          foundTrace = tr
-          foundStates = sts
-          break
+        let cur = { ...init }
+        const tr = []
+        const sts = []
+        for (let t = 0; t < horizon; t++) {
+          const act = {}
+          for (let j = 0; j < A; j++) act[actionNames[j]] = logits[t * A + j] >= 0 ? 1 : 0
+          cur = nativeStep(cur, act)
+          tr.push(act)
+          sts.push(cur)
+          if (!nativeInv(cur)) {
+            foundTrace = tr
+            foundStates = sts
+            break
+          }
         }
+        if (foundTrace) break
       }
-      if (foundTrace) break
     }
     const diff = {
       found: Boolean(foundTrace),
