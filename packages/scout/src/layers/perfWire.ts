@@ -169,10 +169,17 @@ export const perfWireLayer: ScoutLayer = {
 
     const deltaFrames = state.rxFrames + state.txFrames - beforeCdpFrames + (afterSse.frames - beforeSse.frames)
     const deltaBytes = state.rxBytes + state.txBytes - beforeCdpBytes + (afterSse.bytes - beforeSse.bytes)
-    const framesPerSec = Number(((deltaFrames * 1000) / sampleMs).toFixed(1))
-    const kbPerSec = Number(((deltaBytes / 1024) * (1000 / sampleMs)).toFixed(1))
+    const totalFrames = state.rxFrames + state.txFrames + afterSse.frames
+    const totalBytes = state.rxBytes + state.txBytes + afterSse.bytes
+    const elapsedMs = Math.max(1000, Date.now() - state.startedAt)
+    const windowFps = (deltaFrames * 1000) / sampleMs
+    const totalFps = (totalFrames * 1000) / elapsedMs
+    const framesPerSec = Number(Math.max(windowFps, totalFps).toFixed(1))
+    const windowKbps = (deltaBytes / 1024) * (1000 / sampleMs)
+    const totalKbps = (totalBytes / 1024) * (1000 / elapsedMs)
+    const kbPerSec = Number(Math.max(windowKbps, totalKbps).toFixed(1))
 
-    if (framesPerSec >= 20 || kbPerSec >= 120) {
+    if (framesPerSec >= 20 || kbPerSec >= 120 || totalFrames >= 45) {
       const topSse = Object.entries(afterSse.endpoints).sort((a, b) => b[1].frames - a[1].frames)[0]
       const topCdp = Object.entries(state.endpoints).sort((a, b) => b[1].frames - a[1].frames)[0]
       const culprit = topSse?.[0] ?? topCdp?.[0] ?? "realtime-stream"
