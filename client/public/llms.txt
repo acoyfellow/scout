@@ -16,7 +16,7 @@ npx github:acoyfellow/scout sweep https://your-app.example.com --inject --agent
 # Re-check one finding in ~2s using its saved receipt in .scout/findings/<id>.json
 npx github:acoyfellow/scout verify <finding-id>
 
-# Deep sweep across all 19 built-in layers
+# Deep sweep across all 23 built-in layers
 npx github:acoyfellow/scout sweep https://your-app.example.com --inject --pack deep --agent
 
 # Frontier pack (F5 roundtrip, A->B->B^-1 symmetry, virtual clock, multi-tab sync) + capsule
@@ -57,7 +57,7 @@ Tools exposed over JSON-RPC 2.0 stdio:
 ## Layer Packs
 
 - `fast` (default): `cdp:coverage`, `net:hygiene`, `ui:matrix`, `a11y:wcag`, `sec:hygiene`, `spec:spock`, `static:semguard`
-- `deep` / `all`: all 19 built-in layers
+- `deep` / `all`: all 23 built-in layers
 - `frontier`: `state:roundtrip`, `meta:symmetry`, `dst:clock`, `sync:tabs`
 - `perf`: `cdp:coverage`, `net:hygiene`, `perf:frames`, `perf:inp`
 - `bugs`: `ui:matrix`, `a11y:wcag`, `sec:hygiene`, `sec:taint`, `agent:webmcp`, `mem:leaks`, `chaos:stream`, `chaos:race`, `spec:spock`, `static:semguard`, `mutate:diff`
@@ -66,7 +66,7 @@ Tools exposed over JSON-RPC 2.0 stdio:
 - `agent`: `sec:taint`, `agent:webmcp`
 - `mutate`: `mutate:diff`
 
-## Built-in Layers (19)
+## Built-in Layers (23)
 
 ### 1. `cdp:coverage` (Runtime | `fast`, `perf`, `deep`)
 V8 byte-level unused JS/CSS per bundle (hash-normalized across rebuilds).
@@ -95,34 +95,46 @@ WebMCP tool-poisoning rug-pulls, unconfirmed destructive tools, and form-vs-sche
 ### 9. `perf:inp` (Runtime | `perf`, `deep`)
 Real click/type-to-double-rAF paint latency on visible controls.
 
-### 10. `mem:leaks` (Runtime | `bugs`, `deep`)
+### 10. `perf:boot` (Runtime | `perf`, `deep`)
+Cold-boot script parse/eval waterfall flagging eager main-thread stalls (>80ms).
+
+### 11. `perf:renders` (Runtime | `perf`, `deep`)
+Active input commit-storm and wasted React/DOM fan-out attribution per keystroke.
+
+### 12. `perf:trace` (Runtime | `perf`, `deep`)
+Long-Animation-Frame forced synchronous reflow and script/package blame attribution.
+
+### 13. `perf:wire` (Runtime | `perf`, `deep`)
+Bidirectional WebSocket, SSE, and POST RX/TX chatter-storm and oversized-frame wire budgets.
+
+### 14. `mem:leaks` (Runtime | `bugs`, `deep`)
 True-idle DOM mutation storm culprit and 3-cycle post-GC DOM/listener/heap leak check.
 
-### 11. `chaos:stream` (Runtime | `chaos`, `bugs`, `deep`)
+### 15. `chaos:stream` (Runtime | `chaos`, `bugs`, `deep`)
 Offline/reconnect network fault recovery check.
 
-### 12. `chaos:race` (Runtime | `chaos`, `bugs`, `deep`)
+### 16. `chaos:race` (Runtime | `chaos`, `bugs`, `deep`)
 CDP Fetch double-submit, out-of-order stale response overwrite, and HTTP 500 stuck spinner check.
 
-### 13. `state:roundtrip` (Frontier | `frontier`, `deep`)
+### 17. `state:roundtrip` (Frontier | `frontier`, `deep`)
 F5 reload state persistence drift and bfcache eligibility check.
 
-### 14. `dst:clock` (Frontier | `frontier`, `deep`)
+### 18. `dst:clock` (Frontier | `frontier`, `deep`)
 Deterministic virtual-clock DST rollover and timer drift check.
 
-### 15. `sync:tabs` (Frontier | `frontier`, `deep`)
+### 19. `sync:tabs` (Frontier | `frontier`, `deep`)
 Multi-tab BroadcastChannel/storage/logout convergence and deadlock check.
 
-### 16. `meta:symmetry` (Frontier | `frontier`, `deep`)
+### 20. `meta:symmetry` (Frontier | `frontier`, `deep`)
 Metamorphic open/close, filter toggle, and undo/redo state-symmetry invariants.
 
-### 17. `spec:spock` (Formal | `fast`, `bugs`, `deep`)
+### 21. `spec:spock` (Formal | `fast`, `bugs`, `deep`)
 Native spock check + live JSONL spock trace verification (~130ms).
 
-### 18. `static:semguard` (Static | `fast`, `bugs`, `deep`)
-Native semguard check --format json static AST/Datalog rules.
+### 22. `static:semguard` (Static | `fast`, `bugs`, `deep`)
+Built-in anti-jank static UI rules (no-unscoped-has, no-raw-resize-observer) plus native Semguard AST/Datalog rules.
 
-### 19. `mutate:diff` (Mutation | `mutate`, `bugs`, `deep`)
+### 23. `mutate:diff` (Mutation | `mutate`, `bugs`, `deep`)
 Native @mutant --line-range on git-diff hunks + cache + ~300ms single-mutant verify.
 
 ## Custom Repo Layers & Ratchet Guards

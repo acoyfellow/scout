@@ -61,6 +61,30 @@ export const LAYER_CATALOG: readonly LayerCatalogEntry[] = [
     summary: "Real click/type-to-double-rAF paint latency on visible controls."
   },
   {
+    id: "perf:boot",
+    plane: "Runtime",
+    packs: ["perf", "deep"],
+    summary: "Cold-boot script parse/eval waterfall flagging eager main-thread stalls (>80ms)."
+  },
+  {
+    id: "perf:renders",
+    plane: "Runtime",
+    packs: ["perf", "deep"],
+    summary: "Active input commit-storm and wasted React/DOM fan-out attribution per keystroke."
+  },
+  {
+    id: "perf:trace",
+    plane: "Runtime",
+    packs: ["perf", "deep"],
+    summary: "Long-Animation-Frame forced synchronous reflow and script/package blame attribution."
+  },
+  {
+    id: "perf:wire",
+    plane: "Runtime",
+    packs: ["perf", "deep"],
+    summary: "Bidirectional WebSocket, SSE, and POST RX/TX chatter-storm and oversized-frame wire budgets."
+  },
+  {
     id: "mem:leaks",
     plane: "Runtime",
     packs: ["bugs", "deep"],
@@ -112,7 +136,7 @@ export const LAYER_CATALOG: readonly LayerCatalogEntry[] = [
     id: "static:semguard",
     plane: "Static",
     packs: ["fast", "bugs", "deep"],
-    summary: "Native semguard check --format json static AST/Datalog rules."
+    summary: "Built-in anti-jank static UI rules (no-unscoped-has, no-raw-resize-observer) plus native Semguard AST/Datalog rules."
   },
   {
     id: "mutate:diff",

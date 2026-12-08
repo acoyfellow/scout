@@ -6,7 +6,7 @@
     <title>scout — The bugs your tests click past.</title>
     <meta
       name="description"
-      content="Scout puts your app in the states that happy-path tests skip and records what breaks. 19 built-in verification layers across runtime browser, frontier DST, formal TLA+, static rules, and mutation checks."
+      content="Scout puts your app in the states that happy-path tests skip and records what breaks. 23 built-in verification layers across runtime browser, perf attribution, frontier DST, formal TLA+, static rules, and mutation checks."
     />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="application-name" content="scout" />
@@ -73,9 +73,9 @@
             "price": "0",
             "priceCurrency": "USD"
           },
-          "description": "Agent-first 4-plane verification engine with 19 pluggable layers (browser runtime, frontier virtual-clock DST, multi-tab sync, metamorphic symmetry, formal Spock/TLA+, static Semguard, git-diff @mutant), ~2s verify receipts, failure capsule replay, and self-ratcheting guards.",
+          "description": "Agent-first 4-plane verification engine with 23 pluggable layers (browser runtime, forced-reflow LoAF trace, WS/SSE wire budgets, render storms, boot eval, frontier virtual-clock DST, multi-tab sync, metamorphic symmetry, formal Spock/TLA+, static Semguard, git-diff @mutant), ~2s verify receipts, failure capsule replay, and self-ratcheting guards.",
           "featureList": [
-            "19 built-in pluggable verification layers across 4 planes",
+            "23 built-in pluggable verification layers across 4 planes",
             "Zero-install CLI and stdio MCP server (npx github:acoyfellow/scout)",
             "~2s targeted finding verification and ~300ms single-mutant verification",
             "Deterministic failure capsules with 2x flake-divergence replay",
@@ -105,11 +105,12 @@
       <main style="max-width:760px;margin:48px auto;padding:0 24px;font-family:system-ui,sans-serif;line-height:1.6;color:#1a1614">
         <h1>scout — 4-plane verification engine for AI agents</h1>
         <p>
-          Run 19 pluggable verification layers across browser runtime, frontier DST and multi-tab sync, formal Spock/TLA+, static Semguard, and git-diff @mutant — then verify any fix in ~2 seconds and ratchet it into a permanent 1ms guard.
+          Run 23 pluggable verification layers across browser runtime, perf trace/wire/boot/render attribution, frontier DST and multi-tab sync, formal Spock/TLA+, static Semguard, and git-diff @mutant — then verify any fix in ~2 seconds and ratchet it into a permanent 1ms guard.
         </p>
         <p><code>npx github:acoyfellow/scout sweep https://your-app.example.com --inject --agent</code></p>
         <ul>
-          <li><a href="/docs">Documentation (19 layers)</a></li>
+          <li><a href="/docs">Documentation (23 layers)</a></li>
+          <li><a href="/abomination">State-machine abomination playground (/abomination)</a></li>
           <li><a href="/llms.txt">llms.txt</a></li>
           <li><a href="/SKILL.md">Agent SKILL.md</a></li>
           <li><a href="https://github.com/acoyfellow/scout">GitHub repository</a></li>

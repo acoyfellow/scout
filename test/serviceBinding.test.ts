@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { BUILTIN_LAYER_COUNT } from "../packages/scout/src/layers/catalog.ts"
 import { renderBadgeSvg, renderReportHtml, shellQuote } from "../worker/src/reportPage.ts"
 import { getScoutVersion, getSensorScript, handleFetch, runInternalScan } from "../worker/src/router.ts"
 import { computeGrade, PUBLIC_REPORT_SCHEMA_VERSION, type PublicScanReport } from "../worker/src/scanner.ts"
@@ -6,7 +7,8 @@ import { computeGrade, PUBLIC_REPORT_SCHEMA_VERSION, type PublicScanReport } fro
 describe("Scout Service Binding RPC and /sensor.js", () => {
   it("exposes GET /sensor.js, WorkerEntrypoint RPC scan/sensorScript/version, and strict report/badge CSP", async () => {
     const ver = getScoutVersion()
-    expect(ver.layerCount).toBe(19)
+    expect(ver.layerCount).toBe(BUILTIN_LAYER_COUNT)
+    expect(ver.layerCount).toBe(23)
     expect(ver.schemaVersion).toBe(PUBLIC_REPORT_SCHEMA_VERSION)
 
     const sensorJs = getSensorScript({ appName: "spore", mode: "preview" })

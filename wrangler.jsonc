@@ -39,6 +39,6 @@
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "none",
-    "run_worker_first": ["/", "/api/*", "/health", "/sensor.js", "/brand", "/docs", "/docs/*", "/r/*", "/badge/*", "/llms.txt", "/SKILL.md", "/robots.txt", "/sitemap.xml", "/manifest.webmanifest", "/sw.js"]
+    "run_worker_first": ["/", "/abomination", "/abomination/*", "/api/*", "/health", "/sensor.js", "/brand", "/docs", "/docs/*", "/r/*", "/badge/*", "/llms.txt", "/SKILL.md", "/robots.txt", "/sitemap.xml", "/manifest.webmanifest", "/sw.js"]
   }
 }

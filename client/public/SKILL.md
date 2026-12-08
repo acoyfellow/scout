@@ -41,7 +41,7 @@ npx github:acoyfellow/scout diff-live <prod-url> <preview-url> --inject
 | `bugs` | All bug layers (`ui:matrix`, `a11y:wcag`, `sec:*`, `agent:webmcp`, `mem:leaks`, `chaos:*`, `spec:spock`, `static:semguard`, `mutate:diff`) | Bug-focused hunt |
 | `mutate` | `mutate:diff` | Git-diff mutation testing via `@mutant` |
 
-## All 19 Built-in Layers
+## All 23 Built-in Layers
 
 1. **`cdp:coverage`** -- V8 byte-level unused JS/CSS per bundle (hash-normalized across rebuilds).
 2. **`net:hygiene`** -- Missing compression, duplicate fetches, cache headers, and cold-boot iframes.
@@ -52,16 +52,20 @@ npx github:acoyfellow/scout diff-live <prod-url> <preview-url> --inject
 7. **`agent:webmcp`** -- WebMCP tool-poisoning rug-pulls, unconfirmed destructive tools, and form-vs-schema drift.
 8. **`perf:frames`** -- 60fps requestAnimationFrame scroll pacing (p50/p95/max and dropped <30fps frames).
 9. **`perf:inp`** -- Real click/type-to-double-rAF paint latency on visible controls.
-10. **`mem:leaks`** -- True-idle DOM mutation storm culprit and 3-cycle post-GC DOM/listener/heap leak check.
-11. **`chaos:stream`** -- Offline/reconnect network fault recovery check.
-12. **`chaos:race`** -- CDP Fetch double-submit, out-of-order stale response overwrite, and HTTP 500 stuck spinner check.
-13. **`state:roundtrip`** -- F5 reload state persistence drift and bfcache eligibility check.
-14. **`dst:clock`** -- Deterministic virtual-clock DST rollover and timer drift check.
-15. **`sync:tabs`** -- Multi-tab BroadcastChannel/storage/logout convergence and deadlock check.
-16. **`meta:symmetry`** -- Metamorphic open/close, filter toggle, and undo/redo state-symmetry invariants.
-17. **`spec:spock`** -- Native spock check + live JSONL spock trace verification (~130ms).
-18. **`static:semguard`** -- Native semguard check --format json static AST/Datalog rules.
-19. **`mutate:diff`** -- Native @mutant --line-range on git-diff hunks + cache + ~300ms single-mutant verify.
+10. **`perf:boot`** -- Cold-boot script parse/eval waterfall flagging eager main-thread stalls (>80ms).
+11. **`perf:renders`** -- Active input commit-storm and wasted React/DOM fan-out attribution per keystroke.
+12. **`perf:trace`** -- Long-Animation-Frame forced synchronous reflow and script/package blame attribution.
+13. **`perf:wire`** -- Bidirectional WebSocket, SSE, and POST RX/TX chatter-storm and oversized-frame wire budgets.
+14. **`mem:leaks`** -- True-idle DOM mutation storm culprit and 3-cycle post-GC DOM/listener/heap leak check.
+15. **`chaos:stream`** -- Offline/reconnect network fault recovery check.
+16. **`chaos:race`** -- CDP Fetch double-submit, out-of-order stale response overwrite, and HTTP 500 stuck spinner check.
+17. **`state:roundtrip`** -- F5 reload state persistence drift and bfcache eligibility check.
+18. **`dst:clock`** -- Deterministic virtual-clock DST rollover and timer drift check.
+19. **`sync:tabs`** -- Multi-tab BroadcastChannel/storage/logout convergence and deadlock check.
+20. **`meta:symmetry`** -- Metamorphic open/close, filter toggle, and undo/redo state-symmetry invariants.
+21. **`spec:spock`** -- Native spock check + live JSONL spock trace verification (~130ms).
+22. **`static:semguard`** -- Built-in anti-jank static UI rules (no-unscoped-has, no-raw-resize-observer) plus native Semguard AST/Datalog rules.
+23. **`mutate:diff`** -- Native @mutant --line-range on git-diff hunks + cache + ~300ms single-mutant verify.
 
 ## Additional Commands
 

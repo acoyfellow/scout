@@ -66,6 +66,13 @@ export type SensorScriptOptions = Pick<
   "appName" | "previewRef" | "gitSha" | "mode" | "reportUrl" | "allowMutations"
 >
 
+const ABOMINATION_ORDERS = [
+  { id: "rel-101", name: "edge-router-v4", region: "iad", status: "live", costCents: 4900 },
+  { id: "rel-102", name: "billing-ledger", region: "fra", status: "queued", costCents: 8900 },
+  { id: "rel-103", name: "auth-gateway", region: "sjc", status: "failed", costCents: 3500 },
+  { id: "rel-104", name: "media-transcoder", region: "nrt", status: "queued", costCents: 6400 }
+]
+
 const CATALOG = [
   { id: "edge-logs", name: "Edge Log Push", tag: "pro", priceCents: 1500 },
   { id: "audit-trail", name: "Audit Trail", tag: "security", priceCents: 2000 },
@@ -528,26 +535,89 @@ export const handleFetch = async (request: Request, env: Env): Promise<Response>
     })
   }
 
+  if (url.pathname === "/abomination" || url.pathname === "/abomination/") {
+    const assetRes = await env.ASSETS.fetch(new Request(new URL("/abomination/index.html", url.origin), request))
+    return withHeaders(assetRes, {
+      "content-security-policy": DOCUMENT_CSP,
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-cache"
+    })
+  }
+
+  if (url.pathname === "/api/abomination/orders") {
+    const status = url.searchParams.get("status") ?? "all"
+    const q = (url.searchParams.get("q") ?? "").toLowerCase()
+    const sort = url.searchParams.get("sort") ?? "cost"
+    let items = ABOMINATION_ORDERS.filter(
+      (item) => (status === "all" || item.status === status) && (!q || item.name.toLowerCase().includes(q))
+    )
+    items = [...items].sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : b.costCents - a.costCents))
+    return Response.json({ items, ledgerCount: 0 }, { headers: SECURITY_HEADERS })
+  }
+
+  if (url.pathname === "/api/abomination/deploy" && request.method === "POST") {
+    return Response.json({ ok: true, ledgerCount: 1 }, { headers: SECURITY_HEADERS })
+  }
+
+  if (url.pathname === "/api/abomination/rollback" && request.method === "POST") {
+    return Response.json({ ok: true }, { headers: SECURITY_HEADERS })
+  }
+
+  if (url.pathname === "/api/abomination/stream") {
+    const chaos = url.searchParams.get("chaos") === "1"
+    const enc = new TextEncoder()
+    const stream = new ReadableStream({
+      start(controller) {
+        let count = 0
+        const max = chaos ? 65 : 3
+        const intervalMs = chaos ? 28 : 900
+        const pad = chaos ? "x".repeat(1200) : "ok"
+        const timer = setInterval(() => {
+          count += 1
+          try {
+            controller.enqueue(enc.encode(`data: ${JSON.stringify({ seq: count, pad })}\n\n`))
+          } catch {
+            clearInterval(timer)
+          }
+          if (count >= max) {
+            clearInterval(timer)
+            try {
+              controller.close()
+            } catch {}
+          }
+        }, intervalMs)
+      }
+    })
+    return new Response(stream, {
+      headers: {
+        ...SECURITY_HEADERS,
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache"
+      }
+    })
+  }
+
   if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) {
     const rawRest = url.pathname.replace(/^\/docs\/?/, "").replace(/\/+$/, "")
+    const layerTotal = LAYER_CATALOG.length
     const docsMeta: Record<string, { title: string; desc: string; path: string; body: string }> = {
       "": {
-        title: "Start Here — scout Docs (Quickstart & 19 Verification Layers)",
+        title: `Start Here — scout Docs (Quickstart & ${layerTotal} Verification Layers)`,
         desc: "Run a zero-install Scout sweep against any URL or PR preview, inspect ranked findings, or connect via stdio MCP and /SKILL.md.",
         path: "/docs",
-        body: "<h1>Start Here — scout Docs</h1><p>Run Scout against any URL or PR preview with <code>npx github:acoyfellow/scout sweep &lt;url&gt; --inject --agent</code> or scan live at <a href=\"/\">scout.customer0.dev</a>.</p><p><a href=\"/docs/layers\">Next: All 19 Layers &rarr;</a></p>"
+        body: `<h1>Start Here — scout Docs</h1><p>Run Scout against any URL or PR preview with <code>npx github:acoyfellow/scout sweep &lt;url&gt; --inject --agent</code> or scan live at <a href="/">scout.customer0.dev</a>.</p><p><a href="/docs/layers">Next: All ${layerTotal} Layers &rarr;</a></p>`
       },
       layers: {
-        title: "All 19 Verification Layers — scout Docs",
-        desc: "Complete catalog of all 19 built-in Scout layers across Runtime Browser (12), Frontier DST/Multi-tab (4), Formal Spock/TLA+ (1), Static Semguard (1), and Git-Diff @mutant (1).",
+        title: `All ${layerTotal} Verification Layers — scout Docs`,
+        desc: `Complete catalog of all ${layerTotal} built-in Scout layers across Runtime Browser (16), Frontier DST/Multi-tab (4), Formal Spock/TLA+ (1), Static Semguard (1), and Git-Diff @mutant (1).`,
         path: "/docs/layers",
-        body: "<h1>All 19 Verification Layers</h1><p>Scout composes 19 built-in layers across 4 planes: Runtime Browser (cdp:coverage, net:hygiene, ui:matrix, a11y:wcag, sec:hygiene, sec:taint, agent:webmcp, perf:frames, perf:inp, mem:leaks, chaos:stream, chaos:race), Frontier (state:roundtrip, meta:symmetry, dst:clock, sync:tabs), Formal (spec:spock / WASM TLA+), Static (static:semguard), and Mutation (mutate:diff).</p><p><a href=\"/docs\">&larr; Previous: Start Here</a> · <a href=\"/docs/howto\">Next: How-to Guides &rarr;</a></p>"
+        body: `<h1>All ${layerTotal} Verification Layers</h1><p>Scout composes ${layerTotal} built-in layers across 4 planes: Runtime Browser (${LAYER_CATALOG.filter((l) => l.plane === "Runtime").map((l) => l.id).join(", ")}), Frontier (state:roundtrip, meta:symmetry, dst:clock, sync:tabs), Formal (spec:spock / WASM TLA+), Static (static:semguard), and Mutation (mutate:diff).</p><p><a href="/docs">&larr; Previous: Start Here</a> · <a href="/docs/howto">Next: How-to Guides &rarr;</a></p>`
       },
       howto: {
         title: "How-to Guides — scout Docs",
         desc: "Task-oriented guides for Cloudflare Access authentication, CI PR gating, custom pluggable layers, failure capsule replay, and differential sweeps.",
         path: "/docs/howto",
-        body: "<h1>How-to Guides</h1><p>Authenticate against Cloudflare Access via SCOUT_CF_ACCESS_TOKEN, run diff-live against preview deploys, write custom layers in .scout/layers/, and replay deterministic failure capsules.</p><p><a href=\"/docs/layers\">&larr; Previous: All 19 Layers</a> · <a href=\"/docs/reference\">Next: CLI &amp; MCP Reference &rarr;</a></p>"
+        body: `<h1>How-to Guides</h1><p>Authenticate against Cloudflare Access via SCOUT_CF_ACCESS_TOKEN, run diff-live or scout ab against preview deploys, write custom layers in .scout/layers/, and replay deterministic failure capsules.</p><p><a href="/docs/layers">&larr; Previous: All ${layerTotal} Layers</a> · <a href="/docs/reference">Next: CLI &amp; MCP Reference &rarr;</a></p>`
       },
       reference: {
         title: "CLI & MCP Reference — scout Docs",

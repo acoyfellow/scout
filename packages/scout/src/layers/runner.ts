@@ -12,6 +12,10 @@ import { memLeaksLayer } from "./memLeaks.ts"
 import { metaSymmetryLayer } from "./metaSymmetry.ts"
 import { mutateDiffLayer } from "./mutateDiff.ts"
 import { netHygieneLayer } from "./netHygiene.ts"
+import { perfBootLayer } from "./perfBoot.ts"
+import { perfRendersLayer } from "./perfRenders.ts"
+import { perfTraceLayer } from "./perfTrace.ts"
+import { perfWireLayer } from "./perfWire.ts"
 import { secHygieneLayer } from "./secHygiene.ts"
 import { secTaintLayer } from "./secTaint.ts"
 import { semguardLayer } from "./semguardLayer.ts"
@@ -43,6 +47,10 @@ export const BUILTIN_LAYERS: readonly ScoutLayer[] = [
   agentWebmcpLayer,
   framePacingLayer,
   inputLatencyLayer,
+  perfBootLayer,
+  perfRendersLayer,
+  perfTraceLayer,
+  perfWireLayer,
   memLeaksLayer,
   streamChaosLayer,
   chaosRaceLayer,
@@ -59,7 +67,7 @@ export const LAYER_PACKS: Record<string, readonly string[]> = {
   fast: ["cdp:coverage", "net:hygiene", "ui:matrix", "a11y:wcag", "sec:hygiene", "spec:spock", "static:semguard"],
   deep: BUILTIN_LAYERS.map((l) => l.id),
   all: BUILTIN_LAYERS.map((l) => l.id),
-  perf: ["cdp:coverage", "net:hygiene", "perf:frames", "perf:inp"],
+  perf: ["cdp:coverage", "net:hygiene", "perf:frames", "perf:inp", "perf:boot", "perf:renders", "perf:trace", "perf:wire"],
   bugs: [
     "ui:matrix",
     "a11y:wcag",

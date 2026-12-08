@@ -131,7 +131,7 @@ npx github:acoyfellow/scout sweep https://scout.customer0.dev/ --inject --pack d
   },
   {
     id: "layers",
-    label: "Layers (19)",
+    label: `Layers (${BUILTIN_LAYER_COUNT})`,
     subtitle: "Layer-by-layer guide",
     summary: "Every built-in Scout layer across all 4 planes: runtime browser (16, including 4 frontier layers), formal (1), static (1), and mutation (1). Powered by 5 future-proof LayerContext seams (actors, seed/clock, targets, canonical digest, trace bus).",
     articles: [
@@ -382,6 +382,72 @@ npx github:acoyfellow/scout sweep https://scout.customer0.dev/ --inject --pack d
             label: "Run static:semguard",
             lang: "bash",
             code: `npx github:acoyfellow/scout sweep http://localhost:5173 --layers static:semguard --semguard . --agent`
+          }
+        ]
+      },
+      {
+        id: "layer-perf-trace",
+        title: "20. perf:trace — Long-Animation-Frame forced reflow & script blame",
+        lead: "Plane: Runtime browser · Packs: perf, deep · Primitive: PerformanceObserver(long-animation-frame) with scripts[].sourceURL & forcedStyleAndLayoutDuration.",
+        steps: [
+          "Detects: Synchronous forced style/layout reflows (>=24ms) and blocking Long Animation Frames (>=140ms) attributed directly to the offending source file, package (nm:*), and function.",
+          "Zero-overhead attribution: Upgrades perf:frames and perf:inp symptoms into one-shot fixable call sites."
+        ],
+        code: [
+          {
+            id: "cmd-perf-trace",
+            label: "Run perf:trace",
+            lang: "bash",
+            code: `npx github:acoyfellow/scout sweep https://scout.customer0.dev/abomination?chaos=1 --inject --layers perf:trace --agent`
+          }
+        ]
+      },
+      {
+        id: "layer-perf-wire",
+        title: "21. perf:wire — Bidirectional WebSocket, SSE & POST wire budget",
+        lead: "Plane: Runtime browser · Packs: perf, deep · Primitive: CDP Network.webSocketFrameReceived/Sent + EventSource wrapper + POST TX bytes.",
+        steps: [
+          "Detects: Realtime WS/SSE idle chatter storms (>=20 frames/s or >=120 KB/s) and oversized single WS/SSE/POST frames (>=256KB).",
+          "Catches duplicate broadcast loops and unbounded snapshot pushes that static HTTP network checks miss."
+        ],
+        code: [
+          {
+            id: "cmd-perf-wire",
+            label: "Run perf:wire",
+            lang: "bash",
+            code: `npx github:acoyfellow/scout sweep https://scout.customer0.dev/abomination?chaos=1 --inject --layers perf:wire --agent`
+          }
+        ]
+      },
+      {
+        id: "layer-perf-boot",
+        title: "22. perf:boot — Cold-boot script parse/eval waterfall",
+        lead: "Plane: Runtime browser · Packs: perf, deep · Primitive: LoAF classic-script/module-script evaluation durations during boot.",
+        steps: [
+          "Detects: Any single script blocking the main thread >=80ms during cold boot — catching accidental eager top-level imports of heavy libraries."
+        ],
+        code: [
+          {
+            id: "cmd-perf-boot",
+            label: "Run perf:boot",
+            lang: "bash",
+            code: `npx github:acoyfellow/scout sweep https://scout.customer0.dev/abomination?chaos=1 --inject --layers perf:boot --agent`
+          }
+        ]
+      },
+      {
+        id: "layer-perf-renders",
+        title: "23. perf:renders — Active input commit-storm & wasted re-render attribution",
+        lead: "Plane: Runtime browser · Packs: perf, deep · Primitive: __REACT_DEVTOOLS_GLOBAL_HOOK__ fiber commit probe + framework-agnostic MutationObserver fan-out.",
+        steps: [
+          "Detects: Wasted React fiber re-renders (>=30 unchanged fibers on a single keystroke) and framework-agnostic DOM fan-out storms (>=160 mutated nodes per input)."
+        ],
+        code: [
+          {
+            id: "cmd-perf-renders",
+            label: "Run perf:renders",
+            lang: "bash",
+            code: `npx github:acoyfellow/scout sweep https://scout.customer0.dev/abomination?chaos=1 --inject --layers perf:renders --agent`
           }
         ]
       },

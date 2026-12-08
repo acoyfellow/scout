@@ -37,6 +37,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://scout.customer0.dev/abomination</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
     <loc>https://scout.customer0.dev/SKILL.md</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>weekly</changefreq>

@@ -27,7 +27,7 @@ export const SCOUT_MCP_TOOLS: readonly McpToolSpec[] = [
         layers: {
           type: "array",
           items: { type: "string" },
-          description: "Explicit layer IDs (e.g. cdp:coverage, mem:leaks, perf:frames, perf:inp, spec:spock)"
+          description: "Explicit layer IDs (e.g. cdp:coverage, perf:trace, perf:wire, perf:boot, perf:renders, mem:leaks, spec:spock)"
         },
         inject: { type: "boolean", description: "Inject Scout WebMCP harness zero-install (default: true)" },
         spock: { type: "string", description: "Optional path to a .spock formal specification file" },
@@ -62,6 +62,25 @@ export const SCOUT_MCP_TOOLS: readonly McpToolSpec[] = [
         inject: { type: "boolean", description: "Inject Scout harness zero-install (default: true)" }
       },
       required: ["url"]
+    }
+  },
+  {
+    name: "scout_ab",
+    description:
+      "Run alternating A B / B A sweeps with host contention sampling and MAD noise-floor filtering to detect real regressions without laptop flakiness.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        urlA: { type: "string", description: "Baseline URL (A)" },
+        urlB: { type: "string", description: "Candidate URL (B)" },
+        pairs: { type: "number", description: "Number of alternating pairs (default: 2 => A B B A)" },
+        pack: {
+          type: "string",
+          enum: ["perf", "fast", "deep", "bugs", "a11y"],
+          description: "Layer pack (default: perf)"
+        }
+      },
+      required: ["urlA", "urlB"]
     }
   },
   {
@@ -110,6 +129,15 @@ export const buildCliArgsForMcpTool = (name: string, args: Record<string, unknow
     if (args.inject !== false) out.push("--inject")
     if (args.auto !== false) out.push("--auto")
     if (typeof args.steps === "number" && Number.isFinite(args.steps)) out.push("--steps", String(Math.round(args.steps)))
+    return out
+  }
+  if (name === "scout_ab") {
+    const urlA = String(args.urlA ?? "").trim()
+    const urlB = String(args.urlB ?? "").trim()
+    if (!urlA || !urlB) throw new Error("scout_ab requires 'urlA' and 'urlB'")
+    const out = ["ab", urlA, urlB, "--json", "--inject"]
+    if (typeof args.pairs === "number" && Number.isFinite(args.pairs)) out.push("--pairs", String(Math.max(1, Math.round(args.pairs))))
+    if (typeof args.pack === "string" && args.pack) out.push("--pack", args.pack)
     return out
   }
   throw new Error(`Unknown Scout MCP tool: ${name}`)

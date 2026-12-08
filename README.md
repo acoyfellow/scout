@@ -2,9 +2,10 @@
 
 **Agent-first, 4-plane verification engine for web apps, PR previews, and coding-agent loops.**
 
-One browser boot runs pluggable verification layers across **4 planes** — **Runtime Browser (12 layers)**, **Formal (`spock` / WASM TLA+)**, **Static (`semguard` + `ratchet:guards`)**, and **Mutation (`@mutant` on git diffs)** — ranks findings by impact, writes per-finding receipts to `.scout/findings/`, re-checks any single fix in **~2 seconds**, and turns fixed runtime bugs into permanent **1ms** static guards.
+One browser boot runs pluggable verification layers across **4 planes** — **Runtime Browser (16 layers)**, **Frontier (4 layers)**, **Formal (`spock` / WASM TLA+)**, **Static (`semguard` + anti-jank perf-UI rules)**, and **Mutation (`@mutant` on git diffs)** — ranks findings by impact, writes per-finding receipts to `.scout/findings/`, re-checks any single fix in **~2 seconds**, and turns fixed runtime bugs into permanent **1ms** static guards.
 
 - **Live interactive playground:** https://scout.customer0.dev/
+- **State-machine abomination target:** https://scout.customer0.dev/abomination (`?chaos=1` for planted bugs)
 - **Docs:** https://scout.customer0.dev/docs
 - **Agent skill:** https://scout.customer0.dev/SKILL.md
 - **Machine-readable overview:** https://scout.customer0.dev/llms.txt
@@ -20,8 +21,11 @@ npx github:acoyfellow/scout sweep https://your-app.example.com --inject --agent
 # Re-check one finding in ~2s using its saved receipt
 npx github:acoyfellow/scout verify <finding-id>
 
-# Deep sweep across all 19 built-in layers
+# Deep sweep across all 23 built-in layers
 npx github:acoyfellow/scout sweep https://your-app.example.com --inject --pack deep --agent
+
+# Alternating A/B/B/A regression check with host-contention noise filtering
+npx github:acoyfellow/scout ab https://prod.example.com https://pr-42.preview.example.com --pairs 2 --pack perf
 
 # Prove Scout is sensitive (not blind) on your real app via seeded DOM/CDP faults
 npx github:acoyfellow/scout selftest https://your-app.example.com --inject
@@ -63,8 +67,8 @@ Select packs with `--pack <name>` or individual layers with `--layers id1,id2`:
 | Pack | Layers |
 |---|---|
 | `fast` *(default)* | `cdp:coverage`, `net:hygiene`, `ui:matrix`, `a11y:wcag`, `sec:hygiene`, `spec:spock`, `static:semguard` |
-| `deep` / `all` | All **19** built-in layers |
-| `perf` | `cdp:coverage`, `net:hygiene`, `perf:frames`, `perf:inp` |
+| `deep` / `all` | All **23** built-in layers |
+| `perf` | `cdp:coverage`, `net:hygiene`, `perf:frames`, `perf:inp`, `perf:boot`, `perf:renders`, `perf:trace`, `perf:wire` |
 | `bugs` | `ui:matrix`, `a11y:wcag`, `sec:hygiene`, `sec:taint`, `agent:webmcp`, `mem:leaks`, `chaos:stream`, `chaos:race`, `state:roundtrip`, `meta:symmetry`, `dst:clock`, `sync:tabs`, `spec:spock`, `static:semguard`, `mutate:diff` |
 | `a11y` | `ui:matrix`, `a11y:wcag` |
 | `chaos` | `chaos:race`, `chaos:stream` |
@@ -74,7 +78,27 @@ Select packs with `--pack <name>` or individual layers with `--layers id1,id2`:
 
 ---
 
-## Built-in Layers (19)
+## Built-in Layers (23)
+
+### 0a. `perf:trace` — Long-Animation-Frame Forced Reflow & Script Blame
+- **Plane:** Runtime browser · **Packs:** `perf`, `deep`
+- **Catches:** Synchronous forced style/layout reflows (`>=24ms`) and blocking Long Animation Frames (`>=140ms`) attributed to exact script/package/function (`nm:*` vs app file).
+- **Run:** `npx github:acoyfellow/scout sweep <url> --inject --layers perf:trace --agent`
+
+### 0b. `perf:wire` — Bidirectional WebSocket, SSE & POST Wire Budget
+- **Plane:** Runtime browser · **Packs:** `perf`, `deep`
+- **Catches:** Realtime WS/SSE idle chatter storms (`>=20 frames/s` or `>=120 KB/s`) and oversized single WS/SSE/POST frames (`>=256KB`).
+- **Run:** `npx github:acoyfellow/scout sweep <url> --inject --layers perf:wire --agent`
+
+### 0c. `perf:boot` — Cold-Boot Script Parse & Eval Waterfall
+- **Plane:** Runtime browser · **Packs:** `perf`, `deep`
+- **Catches:** Single scripts blocking the main thread `>=80ms` during cold boot (eager heavy imports).
+- **Run:** `npx github:acoyfellow/scout sweep <url> --inject --layers perf:boot --agent`
+
+### 0d. `perf:renders` — Active Input Commit-Storm & Wasted Re-Renders
+- **Plane:** Runtime browser · **Packs:** `perf`, `deep`
+- **Catches:** Wasted React fiber re-renders (via `__REACT_DEVTOOLS_GLOBAL_HOOK__`) and framework-agnostic DOM fan-out storms (`>=160` mutated nodes per keystroke).
+- **Run:** `npx github:acoyfellow/scout sweep <url> --inject --layers perf:renders --agent`
 
 ### 1. `cdp:coverage` — Unused JS & CSS Byte Audit
 - **Plane:** Runtime browser · **Packs:** `fast`, `perf`, `deep`

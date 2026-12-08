@@ -17,8 +17,8 @@ describe("frontier seams + 4 bleeding-edge layers + failure capsule", () => {
     expect(bus.read("clock:advance")).toHaveLength(1)
   })
 
-  it("registers all 4 frontier layers under --pack frontier (19 built-in layers total)", () => {
-    expect(BUILTIN_LAYERS).toHaveLength(19)
+  it("registers all 4 frontier layers under --pack frontier (23 built-in layers total)", () => {
+    expect(BUILTIN_LAYERS).toHaveLength(23)
     expect(resolveLayers(BUILTIN_LAYERS, "frontier", null).map((l) => l.id)).toEqual([
       "state:roundtrip",
       "dst:clock",

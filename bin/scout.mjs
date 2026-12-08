@@ -8,6 +8,7 @@ import { computeDifferentialLiveReport, formatDiffLiveReport } from "../packages
 import { defaultHuntPlan, runCoverageHunt, runDifferentialOracle } from "../packages/scout/src/hunter.ts"
 import { verifySingleMutant } from "../packages/scout/src/layers/mutateDiff.ts"
 import { startScoutMcpStdio } from "../packages/scout/src/mcp.ts"
+import { runAlternatingAb } from "../packages/scout/src/ab.ts"
 import { admitRatchetGuard } from "../packages/scout/src/ratchet.ts"
 import { ALL_SEAM_CAPS, attachFrontierSeams, maybeWriteCapsule, runCapsuleDoubleReplay } from "../packages/scout/src/replayCli.ts"
 import { BUILTIN_SELFTEST_PROBES, formatSelftestReport, runSelftest } from "../packages/scout/src/selftest.ts"
@@ -41,6 +42,7 @@ Core Commands:
   scout sweep <url> [--pack fast|deep|all|perf|bugs|a11y|chaos|agent|frontier|mutate] [--layers id1,id2] [--seed str] [--capsule out.json] [--inject] [--agent] [--json]
   scout verify <finding-id-or-json> [--inject] [--json]
   scout diff-live <prod-url> <preview-url> [--pack fast|deep|a11y|bugs] [--layers id1,id2] [--inject] [--json]
+  scout ab <url-a> <url-b> [--pairs 2] [--pack perf|fast|deep] [--layers id1,id2] [--inject] [--json]
   scout ratchet <finding-id-or-json> --before <path> --after <path> [--json]
   scout mcp
 
@@ -1038,6 +1040,88 @@ try {
       console.log(`  verdict: ${out.comparison.summary}\n`)
     }
     process.exitCode = out.comparison.deterministic ? 0 : 1
+  } else if (cmd === "ab") {
+    const urlA = positional[1]
+    const urlB = positional[2]
+    if (!urlA || !urlB) {
+      usage()
+      process.exit(2)
+    }
+    const pairsRaw = Number(getFlag("--pairs") ?? 2)
+    const pairs = Number.isFinite(pairsRaw) && pairsRaw >= 1 ? Math.floor(pairsRaw) : 2
+    const customLayers = await loadCustomLayers(process.cwd())
+    const allLayers = [...BUILTIN_LAYERS, ...customLayers]
+    const activeLayers = resolveLayers(allLayers, packName ?? "perf", explicitLayers)
+
+    const sweepOne = async (targetUrl) => {
+      const started = Date.now()
+      let collector = null
+      const session = await openScoutPage(
+        browser,
+        targetUrl,
+        null,
+        Boolean(cdpUrl),
+        true,
+        async ({ page, cdp }) => {
+          collector = attachNetworkCollector(page)
+          const caps = new Set(["dom", "fetch", "network", "keyboard", "viewport"])
+          if (cdp) caps.add("cdp")
+          for (const layer of activeLayers) {
+            if (layer.beforeNavigate && layer.needs.every((c) => caps.has(c))) {
+              await layer.beforeNavigate({ page, cdp, capabilities: caps }).catch(() => {})
+            }
+          }
+        }
+      )
+      try {
+        await session.page.waitForTimeout(450)
+        const caps = new Set(["dom", "fetch", "network", "keyboard", "viewport"])
+        if (session.cdp) caps.add("cdp")
+        const { findings } = await runLayers(
+          activeLayers,
+          {
+            url: targetUrl,
+            page: session.page,
+            cdp: session.cdp,
+            callTool: session.callTool,
+            capabilities: caps,
+            networkLog: collector?.networkLog ?? [],
+            wsEvents: collector?.wsEvents ?? [],
+            consoleLog: collector?.consoleLog ?? [],
+            pageErrors: collector?.pageErrors ?? [],
+            spockSpec: spockPath,
+            spockModel: spockModelPath,
+            spockMap: spockMapPath,
+            semguardRoot,
+            mutateRepo: mutateRoot,
+            mutateTestCmd,
+            mutateBase,
+            mutateFile,
+            discoveredActions: []
+          },
+          { parallel: false }
+        )
+        return { durationMs: Date.now() - started, findingsCount: findings.length }
+      } finally {
+        await session.close()
+      }
+    }
+
+    const report = await runAlternatingAb(urlA, urlB, sweepOne, { pairs })
+    if (jsonMode) {
+      console.log(JSON.stringify(report, null, 2))
+    } else {
+      console.log(
+        `\nscout ab (${report.schedule.join(" ")}) — verdict=${report.verdict.toUpperCase()} (noisy rounds: ${report.noisyRounds}/${report.samples.length})`
+      )
+      console.log(
+        `  findings: A=${report.findingsCount.medianA} vs B=${report.findingsCount.medianB} (delta=${report.findingsCount.delta}, noiseFloor=${report.findingsCount.noiseFloor}) -> ${report.findingsCount.verdict}`
+      )
+      console.log(
+        `  duration: A=${report.durationMs.medianA}ms vs B=${report.durationMs.medianB}ms (delta=${report.durationMs.delta}ms, noiseFloor=${report.durationMs.noiseFloor}ms) -> ${report.durationMs.verdict}\n`
+      )
+    }
+    process.exitCode = report.verdict === "regressed" ? 1 : 0
   } else if (cmd === "diff-live") {
     const prodUrl = positional[1]
     const previewUrl = positional[2]
