@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /r/
 
 Sitemap: https://scout.customer0.dev/sitemap.xml

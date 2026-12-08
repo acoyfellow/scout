@@ -423,7 +423,7 @@ const renderConnectAgentCard = (h: H, model: ScoutModelType) => {
     .children(
       h.div.class("border-b border-[var(--border)] bg-[var(--surface-2)] px-5 py-3.5").children(
         h.div.class("flex flex-wrap items-center justify-between gap-3").children(
-          h.h3.class("text-sm font-medium text-[var(--ink)]").children("Connect an agent"),
+          h.h2.class("text-sm font-medium text-[var(--ink)]").children("Connect an agent"),
           h.div.class("inline-flex flex-wrap rounded-full border border-[var(--border)] bg-[var(--bg)] p-1 text-[12px]").children(
             ...tabs.map((t) =>
               h.button
@@ -1127,7 +1127,7 @@ const ScoutAppBase = ScoutDef.make({
                     .attr("type", "button")
                     .attr("data-testid", "nav-arena")
                     .on("click", ScoutMessage.SwitchedPageView({ view: "arena" }))
-                    .class("cursor-pointer text-[var(--ink-muted)] transition hover:text-[var(--ink)]")
+                    .class("inline-flex min-h-[28px] cursor-pointer items-center py-1 text-[var(--ink-muted)] transition hover:text-[var(--ink)]")
                     .children("Overview")
                 : h.span.class("hidden").children(),
               h.button
@@ -1135,7 +1135,7 @@ const ScoutAppBase = ScoutDef.make({
                 .attr("data-testid", "nav-docs")
                 .on("click", ScoutMessage.SwitchedPageView({ view: "docs" }))
                 .class(
-                  `cursor-pointer transition ${
+                  `inline-flex min-h-[28px] cursor-pointer items-center py-1 transition ${
                     model.pageView === "docs"
                       ? "font-medium text-[var(--ink)]"
                       : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
@@ -1144,7 +1144,7 @@ const ScoutAppBase = ScoutDef.make({
                 .children("Docs"),
               h.a
                 .attr("href", "/SKILL.md")
-                .class("inline-flex items-center text-[var(--ink-muted)] transition hover:text-[var(--ink)]")
+                .class("inline-flex min-h-[28px] items-center py-1 text-[var(--ink-muted)] transition hover:text-[var(--ink)]")
                 .children("SKILL.md"),
               h.a
                 .attr("href", "https://github.com/acoyfellow/scout")

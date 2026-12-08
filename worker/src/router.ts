@@ -154,6 +154,76 @@ const buildScanResponse = (
     { headers: SECURITY_HEADERS }
   )
 
+const escapeHtml404 = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+
+const renderNotFoundHtml = (pathname: string): string => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>404 — Page not found · scout</title>
+<meta name="robots" content="noindex" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141414" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfef9" />
+<script>(()=>{try{const t=localStorage.getItem("scout-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch{}})()</script>
+<link rel="icon" href="/brand/scout-favicon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root { --bg:#141414; --surface:#1e1e1e; --border:rgba(255,255,255,0.12); --ink:#fbfef9; --muted:#a3a3a3; --outlier:#c2410c; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bg:#fbfef9; --surface:#f2f4ef; --border:rgba(20,20,20,0.12); --ink:#141414; --muted:#525252; } }
+  :root[data-theme="light"] { --bg:#fbfef9; --surface:#f2f4ef; --border:rgba(20,20,20,0.12); --ink:#141414; --muted:#525252; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px; background:var(--bg); color:var(--ink); font-family:"DM Sans",-apple-system,BlinkMacSystemFont,system-ui,sans-serif; }
+  main { max-width:520px; width:100%; border:1px solid var(--border); background:var(--surface); border-radius:16px; padding:32px; }
+  .top { display:flex; align-items:center; gap:10px; font-weight:500; font-size:15px; margin-bottom:24px; color:var(--ink); text-decoration:none; }
+  .code { font-size:13px; color:var(--muted); margin-bottom:8px; font-variant-numeric:tabular-nums; }
+  h1 { margin:0 0 10px; font-size:28px; font-weight:500; letter-spacing:-0.025em; }
+  p { margin:0 0 22px; color:var(--muted); font-size:15px; line-height:1.6; word-break:break-word; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; color:var(--ink); }
+  .actions { display:flex; flex-wrap:wrap; gap:10px; }
+  .btn { display:inline-flex; align-items:center; min-height:38px; padding:0 16px; border-radius:999px; font-size:14px; font-weight:500; text-decoration:none; }
+  .btn-primary { background:var(--outlier); color:#fbfef9; }
+  .btn-secondary { border:1px solid var(--border); color:var(--ink); }
+</style>
+</head>
+<body>
+  <main>
+    <a class="top" href="/">
+      <svg viewBox="0 0 240 240" width="24" height="24" aria-hidden="true">
+        <g fill="currentColor">
+          <rect x="38" y="38" width="44" height="44" rx="10" opacity="0.22"/><rect x="98" y="38" width="44" height="44" rx="10" opacity="0.22"/>
+          <rect x="38" y="98" width="44" height="44" rx="10" opacity="0.22"/><rect x="98" y="98" width="44" height="44" rx="10" opacity="0.22"/><rect x="158" y="98" width="44" height="44" rx="10" opacity="0.22"/>
+          <rect x="38" y="158" width="44" height="44" rx="10" opacity="0.22"/><rect x="98" y="158" width="44" height="44" rx="10" opacity="0.22"/><rect x="158" y="158" width="44" height="44" rx="10" opacity="0.22"/>
+        </g>
+        <rect x="168" y="28" width="44" height="44" rx="10" fill="#c2410c"/>
+      </svg>
+      <span>scout</span>
+    </a>
+    <div class="code">HTTP 404</div>
+    <h1>Page not found.</h1>
+    <p>No route exists at <code>${escapeHtml404(pathname)}</code>.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="/">Back to scanner</a>
+      <a class="btn btn-secondary" href="/docs">Read docs</a>
+    </div>
+  </main>
+</body>
+</html>`
+
+const notFoundResponse = (pathname: string) =>
+  new Response(renderNotFoundHtml(pathname), {
+    status: 404,
+    headers: {
+      ...SECURITY_HEADERS,
+      "content-security-policy": REPORT_CSP,
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-cache"
+    }
+  })
+
 const withHeaders = (res: Response, extra: Record<string, string> = {}) => {
   const headers = new Headers(res.headers)
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v)
@@ -459,7 +529,7 @@ export const handleFetch = async (request: Request, env: Env): Promise<Response>
   }
 
   if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) {
-    const seg = url.pathname.replace(/^\/docs\/?/, "").replace(/\/.*$/, "")
+    const rawRest = url.pathname.replace(/^\/docs\/?/, "").replace(/\/+$/, "")
     const docsMeta: Record<string, { title: string; desc: string; path: string; body: string }> = {
       "": {
         title: "Start Here — scout Docs (Quickstart & 19 Verification Layers)",
@@ -492,7 +562,10 @@ export const handleFetch = async (request: Request, env: Env): Promise<Response>
         body: "<h1>Architecture &amp; 4 Planes</h1><p>Every plane catches a class of bugs the other three are blind to: runtime browser + frontier DST, formal temporal invariants, static code rules, and mutation adequacy.</p><p><a href=\"/docs/reference\">&larr; Previous: CLI &amp; MCP Reference</a></p>"
       }
     }
-    const meta = docsMeta[seg] ?? docsMeta[""]!
+    const meta = docsMeta[rawRest]
+    if (!meta) {
+      return notFoundResponse(url.pathname)
+    }
     const canonicalUrl = `https://scout.customer0.dev${meta.path}`
     const base = await env.ASSETS.fetch(new Request(new URL("/", url.origin), request))
     const html = (await base.text())
@@ -546,6 +619,14 @@ export const handleFetch = async (request: Request, env: Env): Promise<Response>
     return Response.json({ items }, { headers: SECURITY_HEADERS })
   }
 
+  if (url.pathname === "/sitemap.xml") {
+    const assetRes = await env.ASSETS.fetch(request)
+    return withHeaders(assetRes, {
+      "content-type": "application/xml; charset=utf-8",
+      "cache-control": "public, max-age=300"
+    })
+  }
+
   if (url.pathname === "/llms.txt" || url.pathname === "/SKILL.md" || url.pathname === "/robots.txt") {
     const assetRes = await env.ASSETS.fetch(request)
     return withHeaders(assetRes, {
@@ -554,5 +635,12 @@ export const handleFetch = async (request: Request, env: Env): Promise<Response>
     })
   }
 
-  return withHeaders(await env.ASSETS.fetch(request))
+  const assetRes = await env.ASSETS.fetch(request)
+  if (assetRes.status === 404) {
+    if (url.pathname.startsWith("/api/")) {
+      return Response.json({ error: "Not found." }, { status: 404, headers: SECURITY_HEADERS })
+    }
+    return notFoundResponse(url.pathname)
+  }
+  return withHeaders(assetRes)
 }

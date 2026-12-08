@@ -1,5 +1,5 @@
 import puppeteer from "@cloudflare/puppeteer"
-import { fnv1aHex, isPrivateOrReservedIp, parsePublicScanUrl } from "./urlGuard.ts"
+import { fnv1aHex, parsePublicScanUrl, resolveAndValidateHost } from "./urlGuard.ts"
 
 export const PUBLIC_REPORT_SCHEMA_VERSION = 2
 
@@ -90,31 +90,45 @@ export const runPublicBrowserScan = async (
       await page.setExtraHTTPHeaders({ ...opts.extraHeaders })
     }
 
+    const allowedHosts = new Set<string>([target.host])
     await page.setRequestInterception(true)
     page.on("request", (req: any) => {
-      try {
-        const reqUrl = String(req.url?.() ?? "")
-        const method = String(req.method?.() ?? "GET").toUpperCase()
-        if (reqUrl.startsWith("data:") || reqUrl.startsWith("blob:")) {
-          req.continue().catch(() => {})
-          return
-        }
-        if (method !== "GET" && method !== "HEAD") {
-          req.abort("blockedbyclient").catch(() => {})
-          return
-        }
-        const check = parsePublicScanUrl(reqUrl, { allowQuery: true })
-        if (!check.ok) {
-          if (req.isNavigationRequest?.()) {
-            ssrfViolation = check.reason
+      void (async () => {
+        try {
+          const reqUrl = String(req.url?.() ?? "")
+          const method = String(req.method?.() ?? "GET").toUpperCase()
+          if (reqUrl.startsWith("data:") || reqUrl.startsWith("blob:")) {
+            req.continue().catch(() => {})
+            return
           }
+          if (method !== "GET" && method !== "HEAD") {
+            req.abort("blockedbyclient").catch(() => {})
+            return
+          }
+          const check = parsePublicScanUrl(reqUrl, { allowQuery: true })
+          if (!check.ok) {
+            if (req.isNavigationRequest?.()) {
+              ssrfViolation = check.reason
+            }
+            req.abort("blockedbyclient").catch(() => {})
+            return
+          }
+          if (!allowedHosts.has(check.host)) {
+            const dns = await resolveAndValidateHost(check.host)
+            if (!dns.ok) {
+              if (req.isNavigationRequest?.()) {
+                ssrfViolation = dns.reason
+              }
+              req.abort("blockedbyclient").catch(() => {})
+              return
+            }
+            allowedHosts.add(check.host)
+          }
+          req.continue().catch(() => {})
+        } catch {
           req.abort("blockedbyclient").catch(() => {})
-          return
         }
-        req.continue().catch(() => {})
-      } catch {
-        req.abort("blockedbyclient").catch(() => {})
-      }
+      })()
     })
 
     const cdp = await page.createCDPSession()
@@ -133,10 +147,13 @@ export const runPublicBrowserScan = async (
     })
     page.on("response", (res: any) => {
       try {
-        const remoteIp = String(res.remoteAddress?.()?.ip ?? "")
-        if (remoteIp && isPrivateOrReservedIp(remoteIp)) {
-          ssrfViolation = "Blocked private or reserved network response."
-          return
+        const resUrl = String(res.url?.() ?? "")
+        if (resUrl && !resUrl.startsWith("data:") && !resUrl.startsWith("blob:")) {
+          const parsedRes = parsePublicScanUrl(resUrl, { allowQuery: true })
+          if (!parsedRes.ok || !allowedHosts.has(parsedRes.host)) {
+            ssrfViolation = parsedRes.ok ? "Blocked unvalidated host response." : parsedRes.reason
+            return
+          }
         }
         const headers = res.headers?.() ?? {}
         const cl = Number(headers["content-length"] ?? 0)

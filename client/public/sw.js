@@ -1,10 +1,12 @@
-const CACHE_NAME = "scout-shell-v2"
+const CACHE_NAME = "scout-shell-v3"
 const PRECACHE = [
   "/",
+  "/offline.html",
   "/manifest.webmanifest",
   "/brand/scout-favicon.svg",
   "/brand/scout-mark-animated.svg",
-  "/brand/icon-192.png"
+  "/brand/icon-192.png",
+  "/brand/icon-512.png"
 ]
 
 self.addEventListener("install", (event) => {
@@ -28,24 +30,28 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return
   const url = new URL(req.url)
   if (url.origin !== self.location.origin) return
-  if (url.pathname.startsWith("/api/")) return
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/r/") || url.pathname.startsWith("/badge/")) return
 
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) {
+          if (res.ok && res.status === 200) {
             const copy = res.clone()
             caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {})
           }
           return res
         })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match("/")))
+        .catch(() =>
+          caches
+            .match(req)
+            .then((hit) => hit || caches.match("/offline.html") || caches.match("/"))
+        )
     )
     return
   }
 
-  if (url.pathname.startsWith("/assets/")) {
+  if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/brand/")) {
     event.respondWith(
       caches.match(req).then(
         (hit) =>
