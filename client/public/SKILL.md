@@ -59,7 +59,7 @@ npx github:acoyfellow/scout diff-live <prod-url> <preview-url> --inject
 14. **`mem:leaks`** -- True-idle DOM mutation storm culprit and 3-cycle post-GC DOM/listener/heap leak check.
 15. **`chaos:stream`** -- Offline/reconnect network fault recovery check.
 16. **`chaos:race`** -- CDP Fetch double-submit, out-of-order stale response overwrite, and HTTP 500 stuck spinner check.
-17. **`state:roundtrip`** -- F5 reload state persistence drift and bfcache eligibility check.
+17. **`state:roundtrip`** -- F5 reload state drift, History Back/popstate SPA desync, bfcache dead/stuck forms, and no-store audit.
 18. **`dst:clock`** -- Deterministic virtual-clock DST rollover and timer drift check.
 19. **`sync:tabs`** -- Multi-tab BroadcastChannel/storage/logout convergence and deadlock check.
 20. **`meta:symmetry`** -- Metamorphic open/close, filter toggle, and undo/redo state-symmetry invariants.

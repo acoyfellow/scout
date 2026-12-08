@@ -217,6 +217,8 @@ export const ScoutMessage = UiSchema.TaggedEnum({
   ChangedScanInput: { value: Schema.String },
   SubmittedPublicScan: {},
   PublicScanFailed: { error: Schema.String },
+  PublicScanReset: {},
+  HistoryRouteSynced: { view: Schema.Literals(["arena", "docs"]), quadrant: Schema.Literals(["tutorial", "layers", "howto", "reference", "explanation"]) },
   ToggledTheme: {},
   DocsReady: {},
   ToggledBug: {
@@ -530,8 +532,28 @@ export const BridgeSubscription = Subscription.make(
         Queue.offerUnsafe(queue, msg)
       }
       bridgeListeners.add(listener)
+      const onPageShow = () => {
+        Queue.offerUnsafe(queue, ScoutMessage.PublicScanReset())
+      }
+      const onPopState = () => {
+        Queue.offerUnsafe(
+          queue,
+          ScoutMessage.HistoryRouteSynced({
+            view: isDocsPath() ? "docs" : "arena",
+            quadrant: docsQuadrantFromPath()
+          })
+        )
+      }
+      if (typeof window !== "undefined") {
+        window.addEventListener("pageshow", onPageShow)
+        window.addEventListener("popstate", onPopState)
+      }
       return Effect.sync(() => {
         bridgeListeners.delete(listener)
+        if (typeof window !== "undefined") {
+          window.removeEventListener("pageshow", onPageShow)
+          window.removeEventListener("popstate", onPopState)
+        }
       })
     })
   )
@@ -604,8 +626,11 @@ export class RunPublicScanCmd extends Command.Service<RunPublicScanCmd>()("scout
         if (!res.ok || !data.reportUrl) {
           return ScoutMessage.PublicScanFailed({ error: mapPublicScanError(res.status, data.error) })
         }
-        window.location.href = data.reportUrl
-        return ScoutMessage.ScoutReady()
+        const targetReportUrl = data.reportUrl
+        setTimeout(() => {
+          window.location.href = targetReportUrl
+        }, 0)
+        return ScoutMessage.PublicScanReset()
       } catch {
         return ScoutMessage.PublicScanFailed({
           error: "Network error reaching the scanner. Check your connection and retry."

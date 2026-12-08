@@ -105,8 +105,8 @@ export const LAYER_CATALOG: readonly LayerCatalogEntry[] = [
   {
     id: "state:roundtrip",
     plane: "Frontier",
-    packs: ["frontier", "deep"],
-    summary: "F5 reload state persistence drift and bfcache eligibility check."
+    packs: ["frontier", "bugs", "deep"],
+    summary: "F5 reload state drift, History Back/popstate SPA desync, bfcache dead/stuck forms, and no-store audit."
   },
   {
     id: "dst:clock",

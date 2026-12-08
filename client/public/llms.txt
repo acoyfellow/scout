@@ -116,8 +116,8 @@ Offline/reconnect network fault recovery check.
 ### 16. `chaos:race` (Runtime | `chaos`, `bugs`, `deep`)
 CDP Fetch double-submit, out-of-order stale response overwrite, and HTTP 500 stuck spinner check.
 
-### 17. `state:roundtrip` (Frontier | `frontier`, `deep`)
-F5 reload state persistence drift and bfcache eligibility check.
+### 17. `state:roundtrip` (Frontier | `frontier`, `bugs`, `deep`)
+F5 reload state drift, History Back/popstate SPA desync, bfcache dead/stuck forms, and no-store audit.
 
 ### 18. `dst:clock` (Frontier | `frontier`, `deep`)
 Deterministic virtual-clock DST rollover and timer drift check.

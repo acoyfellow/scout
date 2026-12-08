@@ -870,6 +870,14 @@ const ScoutAppBase = ScoutDef.make({
 
     PublicScanFailed: ($, { error }) => $.evolve({ scanBusy: false, scanError: error }),
 
+    PublicScanReset: ($) => $.evolve({ scanBusy: false, scanError: null }),
+
+    HistoryRouteSynced: ($, { view, quadrant }) => {
+      const next = $.evolve({ pageView: view, docsQuadrant: quadrant, scanBusy: false, scanError: null })
+      syncLatestModel(next.model)
+      return view === "docs" && !getLoadedDocs() ? next.run(LoadDocsCmd.make({})) : next
+    },
+
     ToggledTheme: ($) => {
       const nextTheme = $.model.colorTheme === "dark" ? "light" : "dark"
       if (typeof window !== "undefined") {

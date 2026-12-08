@@ -107,7 +107,7 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
                   <span class="layer-tag">${esc(f.layer)}</span>
                   <span class="attr">${esc(f.attribution)}</span>
                 </div>
-                <h3>${esc(f.title)}</h3>
+                <h2>${esc(f.title)}</h2>
                 <p class="detail">${esc(f.detail)}</p>
                 <p class="fix">Fix — ${esc(f.fixHint)}</p>
               </article>`
@@ -161,7 +161,8 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
     .nav-wrap{position:sticky;top:20px;z-index:30;padding:0 24px}
     .nav-pill{max-width:992px;width:100%;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;background:var(--nav-bg);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:9999px;padding:10px 18px 10px 14px}
     .brand{display:inline-flex;align-items:center;gap:10px;font-size:15px;font-weight:500;letter-spacing:-.02em}
-    .nav-links{display:flex;align-items:center;gap:16px;font-size:14px;color:var(--ink-muted)}
+    .nav-links{display:flex;align-items:center;gap:14px;font-size:14px;color:var(--ink-muted)}
+    .nav-links a{display:inline-flex;align-items:center;min-height:28px;padding:2px 4px}
     .nav-links a:hover{color:var(--ink)}
     .wrap{max-width:1040px;margin:0 auto;padding:56px 24px 96px}
     .hero{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
@@ -209,7 +210,9 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
     .pill-low{background:var(--glass);color:var(--ink)}
     .layer-tag{background:var(--glass);color:var(--ink);padding:3px 10px;border-radius:9999px;font-size:12px}
     .attr{color:var(--ink-muted)}
-    .finding h3{margin:12px 0 8px;font-size:18px;font-weight:500;letter-spacing:-.015em}
+    .finding h2{margin:12px 0 8px;font-size:18px;font-weight:500;letter-spacing:-.015em}
+    .rescan-note{font-size:13px;color:var(--ink-muted);margin-top:10px;min-height:18px}
+    .rescan-note.err-note{color:var(--outlier-text)}
     .detail{font-size:14px;color:var(--ink-muted);line-height:1.5}
     .fix{margin-top:10px;font-size:14px;color:var(--ink)}
     .pass-card{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:28px}
@@ -240,7 +243,7 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
     </nav>
   </div>
 
-  <div class="wrap">
+  <main class="wrap">
     <section class="hero">
       <div class="card">
         <div class="grade-row">
@@ -263,9 +266,10 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
         </div>
         <div class="badge-row">
           <img src="${esc(badgeUrl)}" alt="scout badge" height="24" />
-          <button class="btn btn-glass" id="copy-badge">Copy Badge</button>
-          <button class="btn btn-glass" id="rescan-btn">Re-scan</button>
+          <button class="btn btn-glass" id="copy-badge" type="button">Copy Badge</button>
+          <button class="btn btn-glass" id="rescan-btn" type="button">Re-scan</button>
         </div>
+        <div class="rescan-note" id="rescan-status" role="status" aria-live="polite"></div>
       </div>
 
       <div class="card" style="padding:14px">
@@ -290,11 +294,11 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
     ${findingsHtml}
 
     <form class="scan-form" id="scan-form">
-      <input id="scan-input" type="text" placeholder="Scan another public URL (e.g. linear.app)" value="" autocomplete="off" />
+      <input id="scan-input" type="text" aria-label="Website URL to scan" placeholder="Scan another public URL (e.g. linear.app)" value="" autocomplete="off" />
       <button class="btn" type="submit" id="scan-submit">Scan URL</button>
     </form>
-    <div class="err" id="scan-err"></div>
-  </div>
+    <div class="err" id="scan-err" role="alert"></div>
+  </main>
 
   <script>
     const copyText = async (txt, btn, label) => {
@@ -305,37 +309,65 @@ export const renderReportHtml = (report: PublicScanReport, origin: string): stri
     };
     document.getElementById("copy-cli").addEventListener("click", (e) => copyText(${JSON.stringify(cliCmd)}, e.target, "Copied"));
     document.getElementById("copy-badge").addEventListener("click", (e) => copyText(${JSON.stringify(mdBadge)}, e.target, "Copied"));
+    const resetScanControls = () => {
+      const btn = document.getElementById("scan-submit");
+      const rescanBtn = document.getElementById("rescan-btn");
+      const input = document.getElementById("scan-input");
+      if (btn) { btn.textContent = "Scan URL"; btn.disabled = false; btn.removeAttribute("aria-busy"); }
+      if (rescanBtn) { rescanBtn.textContent = "Re-scan"; rescanBtn.disabled = false; rescanBtn.removeAttribute("aria-busy"); }
+      if (input) { input.readOnly = false; input.disabled = false; }
+    };
+    window.addEventListener("pageshow", resetScanControls);
     const runScan = async (url, refresh) => {
       const errEl = document.getElementById("scan-err");
+      const statusEl = document.getElementById("rescan-status");
       const btn = document.getElementById("scan-submit");
+      const rescanBtn = document.getElementById("rescan-btn");
       errEl.textContent = "";
-      btn.textContent = "Scanning...";
-      btn.disabled = true;
+      if (statusEl) { statusEl.textContent = ""; statusEl.className = "rescan-note"; }
+      if (refresh) {
+        rescanBtn.textContent = "Re-scanning...";
+        rescanBtn.disabled = true;
+        rescanBtn.setAttribute("aria-busy", "true");
+        if (statusEl) statusEl.textContent = "Running fresh browser scan...";
+      } else {
+        btn.textContent = "Scanning...";
+        btn.disabled = true;
+        btn.setAttribute("aria-busy", "true");
+      }
       try {
         const res = await fetch("/api/scan", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ url, refresh })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.reportUrl) {
-          errEl.textContent = data.error || "Scan failed";
-          btn.textContent = "Scan URL";
-          btn.disabled = false;
+          const msg = data.error || ("Scan failed (HTTP " + res.status + ")");
+          if (refresh && statusEl) { statusEl.textContent = msg; statusEl.className = "rescan-note err-note"; }
+          else errEl.textContent = msg;
+          resetScanControls();
           return;
         }
         if (refresh && data.cached && data.cooldownRemainingSec > 0) {
           const mins = Math.ceil(data.cooldownRemainingSec / 60);
-          errEl.textContent = "Cached report is fresh — re-scan unlocks in ~" + mins + "m.";
-          btn.textContent = "Scan URL";
-          btn.disabled = false;
+          const msg = "Cached report is fresh — re-scan unlocks in ~" + mins + "m.";
+          if (statusEl) { statusEl.textContent = msg; statusEl.className = "rescan-note"; }
+          else errEl.textContent = msg;
+          resetScanControls();
           return;
         }
-        window.location.href = data.reportUrl;
+        resetScanControls();
+        if (data.reportUrl === window.location.href) {
+          window.location.reload();
+        } else {
+          window.location.href = data.reportUrl;
+        }
       } catch (e) {
-        errEl.textContent = e instanceof Error ? e.message : "Network error";
-        btn.textContent = "Scan URL";
-        btn.disabled = false;
+        const msg = e instanceof Error ? e.message : "Network error";
+        if (refresh && statusEl) { statusEl.textContent = msg; statusEl.className = "rescan-note err-note"; }
+        else errEl.textContent = msg;
+        resetScanControls();
       }
     };
     document.getElementById("scan-form").addEventListener("submit", (e) => {
