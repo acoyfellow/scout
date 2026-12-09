@@ -45,4 +45,11 @@ describe("scout bughunt fixes", () => {
     expect(symSrc).toContain("openDialogs > preOpenDialogs")
     expect(symSrc).toContain('d.hasAttribute("inert")')
   })
+
+  it("seeds an HTML-tag probe in sec:taint so sanitized markdown does not false-positive as DOM-XSS", () => {
+    const taintSrc = readFileSync(path.resolve(process.cwd(), "packages/scout/src/layers/secTaint.ts"), "utf8")
+    expect(taintSrc).toContain("TAINT_XSS_PROBE")
+    expect(taintSrc).toContain("<x-scout-taint")
+    expect(taintSrc).toContain("str.includes(XSS_PROBE)")
+  })
 })

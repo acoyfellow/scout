@@ -1,13 +1,14 @@
 import { makeFindingId, severityWeight, type ScoutFinding, type ScoutLayer } from "./types.ts"
 
 export const TAINT_CANARY = "SCOUT_TAINT_9F3A"
+export const TAINT_XSS_PROBE = `<x-scout-taint data-k="${TAINT_CANARY}">`
 
 const TAINT_INIT_SCRIPT = `(() => {
   if (window.__SCOUT_TAINT__) return;
-  const CANARY = "${TAINT_CANARY}";
+  const XSS_PROBE = ${JSON.stringify(TAINT_XSS_PROBE)};
   const sinkHits = [];
   const record = (sink, target, snippet) => {
-    if (typeof snippet !== "string" || !snippet.includes(CANARY)) return;
+    if (typeof snippet !== "string" || !snippet.includes(XSS_PROBE)) return;
     sinkHits.push({ sink, target, snippet: snippet.slice(0, 140) });
   };
   const desc = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
@@ -17,7 +18,7 @@ const TAINT_INIT_SCRIPT = `(() => {
       get: desc.get,
       set(val) {
         const str = String(val ?? "");
-        if (str.includes(CANARY)) {
+        if (str.includes(XSS_PROBE)) {
           const id = this.id ? "#" + this.id : "";
           record("innerHTML", this.tagName.toLowerCase() + id, str);
         }
@@ -29,7 +30,7 @@ const TAINT_INIT_SCRIPT = `(() => {
   if (typeof origInsert === "function") {
     Element.prototype.insertAdjacentHTML = function (pos, html) {
       const str = String(html ?? "");
-      if (str.includes(CANARY)) {
+      if (str.includes(XSS_PROBE)) {
         const id = this.id ? "#" + this.id : "";
         record("insertAdjacentHTML", this.tagName.toLowerCase() + id, str);
       }
@@ -84,7 +85,7 @@ export const secTaintLayer: ScoutLayer = {
   },
   run: async (ctx) => {
     const rawHits = (await ctx.page
-      .evaluate((canary: string) => {
+      .evaluate(({ canary, probe }: { canary: string; probe: string }) => {
         const hits: { kind: "dom_xss_sink" | "agent_channel_taint"; sink: string; target: string; snippet: string }[] = []
         const seen = new Set<string>()
         const push = (h: { kind: "dom_xss_sink" | "agent_channel_taint"; sink: string; target: string; snippet: string }) => {
@@ -100,7 +101,7 @@ export const secTaintLayer: ScoutLayer = {
 
         const originals = inputs.map((el) => ({ el, value: el.value }))
         for (const el of inputs) {
-          el.value = canary
+          el.value = probe
           el.dispatchEvent(new Event("input", { bubbles: true }))
           el.dispatchEvent(new Event("change", { bubbles: true }))
           const form = el.closest("form")
@@ -166,7 +167,7 @@ export const secTaintLayer: ScoutLayer = {
           el.dispatchEvent(new Event("input", { bubbles: true }))
         }
         return hits
-      }, TAINT_CANARY)
+      }, { canary: TAINT_CANARY, probe: TAINT_XSS_PROBE })
       .catch(() => [])) as TaintHit[]
 
     return buildTaintFindings(ctx.url, rawHits)
