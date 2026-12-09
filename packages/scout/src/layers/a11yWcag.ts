@@ -20,6 +20,14 @@ export const runA11yAuditInPage = (): A11yIssue[] => {
     issues.push(issue)
   }
 
+  const isVisuallyClippedSrOnly = (el: Element): boolean => {
+    if (el.classList.contains("sr-only")) return true
+    const s = getComputedStyle(el)
+    if (s.clip === "rect(0px, 0px, 0px, 0px)" || s.clipPath === "inset(50%)") return true
+    const r = el.getBoundingClientRect()
+    return r.width <= 1 && r.height <= 1 && s.overflow === "hidden"
+  }
+
   const isVisible = (el: Element): boolean => {
     const s = getComputedStyle(el)
     if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) < 0.05) return false
@@ -196,7 +204,7 @@ export const runA11yAuditInPage = (): A11yIssue[] => {
     }
     const r = el.getBoundingClientRect()
     const isInlineLink = el.tagName === "A" && Boolean(el.closest("p, li, dd, blockquote"))
-    if (!isInlineLink && (r.width < 24 || r.height < 24)) {
+    if (!isInlineLink && !isVisuallyClippedSrOnly(el) && (r.width < 24 || r.height < 24)) {
       tinyTargets++
       if (tinyTargets <= 2) {
         push({
@@ -280,7 +288,7 @@ export const runA11yAuditInPage = (): A11yIssue[] => {
   const textEls = Array.from(document.querySelectorAll("button, a[href], h1, h2, h3, p, label")).slice(0, 120)
   let contrastHits = 0
   for (const el of textEls) {
-    if (!isVisible(el)) continue
+    if (!isVisible(el) || isVisuallyClippedSrOnly(el)) continue
     const txt = (el.textContent ?? "").trim()
     if (!txt || txt.length > 160) continue
     const s = getComputedStyle(el)

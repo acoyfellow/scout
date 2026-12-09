@@ -64,9 +64,24 @@ export const metaSymmetryLayer: ScoutLayer = {
       })
       .catch(() => [])) as { selector: string; label: string; isToggle: boolean }[]
 
+    const countVisibleDialogs = async () =>
+      (await ctx.page
+        .evaluate(() => {
+          const ds = Array.from(document.querySelectorAll("dialog[open], [role='dialog']"))
+          return ds.filter((d) => {
+            const s = getComputedStyle(d)
+            if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) < 0.05) return false
+            if (d.hasAttribute("inert") || d.getAttribute("aria-hidden") === "true" || d.closest("[inert], [aria-hidden='true']")) return false
+            const r = d.getBoundingClientRect()
+            return r.width > 0 && r.height > 0
+          }).length
+        })
+        .catch(() => 0)) as number
+
     for (const op of openers) {
       const preStyles = ctx.digest ? await ctx.digest("styles") : null
       const preParsed = preStyles ? (JSON.parse(preStyles.raw) as Record<string, any>) : null
+      const preOpenDialogs = await countVisibleDialogs()
 
       ctx.trace?.emit("symmetry:open", { selector: op.selector })
       await ctx.page.locator(op.selector).first().click({ timeout: 1500 }).catch(() => {})
@@ -143,18 +158,9 @@ export const metaSymmetryLayer: ScoutLayer = {
         }
       }
 
-      const openDialogs = (await ctx.page
-        .evaluate(() => {
-          const ds = Array.from(document.querySelectorAll("dialog[open], [role='dialog']"))
-          return ds.filter((d) => {
-            const s = getComputedStyle(d)
-            const r = d.getBoundingClientRect()
-            return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0
-          }).length
-        })
-        .catch(() => 0)) as number
+      const openDialogs = await countVisibleDialogs()
 
-      if (!op.isToggle && openDialogs > 0) {
+      if (!op.isToggle && openDialogs > preOpenDialogs) {
         hits.push({
           kind: "stray_dialog",
           pair,

@@ -360,15 +360,27 @@ const openScoutPage = async (
     return m ? { width: Number(m[1]), height: Number(m[2]) } : { width: 1280, height: 840 }
   })()
   const isLoopback = targetOrigin.hostname === "127.0.0.1" || targetOrigin.hostname === "localhost"
+  const hasExtraHeaders = Object.keys(extraHeaders).length > 0
   const context =
     existingContext ??
     (await browser.newContext({
       viewport: parsedViewport,
-      extraHTTPHeaders: extraHeaders,
       ...(storageStateFile ? { storageState: storageStateFile } : {}),
       ...(recDir ? { recordVideo: { dir: recDir, size: parsedViewport } } : {})
     }))
   const ownedContext = !existingContext
+  if (ownedContext && hasExtraHeaders) {
+    await context.route("**/*", async (route) => {
+      const req = route.request()
+      try {
+        if (new URL(req.url()).origin === targetOrigin.origin) {
+          await route.continue({ headers: { ...req.headers(), ...extraHeaders } })
+          return
+        }
+      } catch {}
+      await route.continue()
+    })
+  }
   const autoScript = injectMode
     ? renderAutoScoutScript({
         appName: targetOrigin.hostname,
@@ -386,8 +398,17 @@ const openScoutPage = async (
     if (perfScript) await page.addInitScript(perfScript)
     if (autoScript) await page.addInitScript(autoScript)
   }
-  if (!ownedContext && Object.keys(extraHeaders).length > 0) {
-    await page.setExtraHTTPHeaders(extraHeaders)
+  if (!ownedContext && hasExtraHeaders) {
+    await page.route("**/*", async (route) => {
+      const req = route.request()
+      try {
+        if (new URL(req.url()).origin === targetOrigin.origin) {
+          await route.continue({ headers: { ...req.headers(), ...extraHeaders } })
+          return
+        }
+      } catch {}
+      await route.continue()
+    })
   }
   await applyThrottle(page, throttleSpec)
   let cdp = null
