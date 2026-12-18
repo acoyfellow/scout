@@ -12,6 +12,8 @@ One browser boot runs pluggable verification layers across **4 planes** — **Ru
 
 ---
 
+For a local, single-use native mutation verification run, see the [Cloudterm width preview](scripts/width-preview/README.md).
+
 ## Quick Start (Zero Install)
 
 ```bash
