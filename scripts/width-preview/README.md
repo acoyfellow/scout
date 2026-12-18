@@ -2,9 +2,9 @@
 
 A single-use verification run, **not** a public Worker route or an autonomous patch writer. No API keys, model calls, remote job submissions or repository writes. Use trusted local clones with these commits available (fetch the corresponding PR heads if needed):
 
-- Cloudterm `7f33b77` plus acoyfellow/cloudterm#1 `91bf3bc`
-- Firstlight acoyfellow/firstlight#1 `d43b139`
-- Build the native CLI at acoyfellow/mutant#2 `11d8ada` with `cargo build --locked`. The operator supplies the trusted binary.
+- Cloudterm `7f33b77` plus acoyfellow/cloudterm#1 `ae257da`
+- Firstlight acoyfellow/firstlight#1 `fb35a8a`
+- Build the native CLI at acoyfellow/mutant#2 `5af64ec` with `cargo build --locked`. The operator supplies the trusted binary.
 
 With Node 22.23.4, Bun 1.4.4 and Git on PATH:
 

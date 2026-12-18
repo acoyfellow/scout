@@ -9,10 +9,10 @@ import assert from 'node:assert/strict';
 const [cloudterm, firstlight, binary] = process.argv.slice(2).map(x => resolve(x));
 assert(binary, 'usage: node server.mjs CLOUDTERM FIRSTLIGHT MUTANT_BINARY');
 const base = '7f33b770ee5dbe8d08efad9965535aff8bea55e3';
-const head = '91bf3bca8ee8ac871493cb25bea193a1f524699b';
-const verifier = 'd43b139487a8b3b2476f38a5a962f33366fac050';
-const ledger = 'https://firstlight.customer0.dev/api/ledger?ledger=cloudterm-native-91bf3bca';
-const entry = 'c6b342f44380edaa62eb3680cd71c3b2993b9860c15bb969a58c2da8179bd68e';
+const head = 'ae257daab9024e9b6c6c6ee4e8ffc66193abb1e0';
+const verifier = 'fb35a8a13bf0e888d32efd7eef699bd9d6bd030d';
+const ledger = 'https://firstlight.customer0.dev/api/ledger?ledger=cloudterm-native-ae257daa';
+const entry = 'f9667bba99a5868525e7470d7646ada9ffa00a27968d4a77aecb83c02c6f90e8';
 const operators = 'cond-boundary-gt,cond-boundary-lt,logical-and-to-or,logical-or-to-and,equality-strict-to-loose-neg,inequality-to-equality,return-true-to-false,return-false-to-true';
 const exec = promisify(execFile);
 async function measure(sha, original) {
