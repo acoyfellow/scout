@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scout · Width verification</title>
+<style>
+body{background:#f5f6f0;color:#192f29;font:16px/1.5 system-ui;margin:6vh auto;padding:0 20px;max-width:680px}header{font-weight:bold;letter-spacing:.14em;color:#346855}h1{font-size:clamp(25px,5vw,39px);letter-spacing:-.045em;margin-bottom:0}section{background:white;border:1px solid #d6ded6;padding:20px;border-radius:16px;margin:20px 0}li{padding:6px 0;font:14px monospace}ul{padding-left:18px}button{background:#174c39;color:white;padding:13px 18px;border:0;border-radius:10px;font:inherit;cursor:pointer}button:disabled{opacity:.6}#seal{overflow-wrap:anywhere;background:#daf3de}a{color:#17583e}small{display:block;margin-top:10px}
+</style>
+<header>SCOUT / MUTATION PILOT</header><h1>Cloudterm · wcwidth.ts</h1>
+<section><strong id="count">Discovering survivors…</strong><ul></ul></section>
+<button disabled>Verify draft</button><small>One local verification · 45 s command budget · no code changes</small>
+<p role="status"></p><section id="seal" hidden><strong>Ed25519 verified</strong><p id="result"></p><a rel="noreferrer" target="_blank">Open Firstlight ledger ↗</a></section>
+<script>
+const $=s=>document.querySelector(s),button=$('button');
+async function update(dispatch=false){
+ button.disabled=true;
+ if(dispatch) $('[role=status]').textContent='Running native mutations and checking the signed claim…';
+ try {
+ const res=await fetch(dispatch?'/dispatch':'/state',dispatch?{method:'POST',headers:{'X-Scout':'verify'}}:{});
+ if(!res.ok) throw Error();
+ const s=await res.json();
+ $('#count').textContent=`${s.findings.length} survivors on base ${s.base.slice(0,7)}`;
+ $('ul').replaceChildren(...s.findings.map(m=>{const li=document.createElement('li');li.textContent=`Line ${m.line} · ${m.original} → ${m.replacement} · ${m.id}`;return li}));
+ button.textContent='Verify draft '+s.head.slice(0,7);button.disabled=s.phase!=='ready';
+ $('[role=status]').textContent=({ready:'',running:'Checking…',failed:'Verification failed. See local logs.',verified:'Verification complete.'})[s.phase];
+ if(s.phase==='running')setTimeout(()=>update(),1000);
+ if(s.phase==='verified'){
+ $('#result').textContent=`${s.proof.caught}/6 detected · ${s.proof.subjectSha}\nClaim ${s.proof.claimId} · Harness ${s.proof.harnessHash}`;
+ $('a').href=s.proof.ledger;$('#seal').hidden=false;
+ }
+ }catch{ $('[role=status]').textContent='Could not retrieve verification. Reload to check status.'; }
+}
+button.onclick=()=>update(true);update();
+</script>
