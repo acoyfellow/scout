@@ -1,5 +1,6 @@
 import { LAYER_CATALOG } from "../../packages/scout/src/layers/catalog.ts"
 import { renderAutoScoutScript, type ScoutWorkerOptions } from "../../packages/scout/src/worker.ts"
+import { reportToCosm } from "./cosmCard.ts"
 import { renderBadgeSvg, renderReportHtml } from "./reportPage.ts"
 import { PUBLIC_REPORT_SCHEMA_VERSION, runPublicBrowserScan, type PublicScanReport } from "./scanner.ts"
 import { isValidSlug, normalizeIpRateKey, parsePublicScanUrl, resolveAndValidateHost } from "./urlGuard.ts"
@@ -480,6 +481,24 @@ export const handleFetch = async (request: Request, env: Env): Promise<Response>
 
   if (url.pathname.startsWith("/r/")) {
     const rest = url.pathname.slice("/r/".length)
+    if (rest.endsWith("/audit.cosm")) {
+      const slug = decodeValidatedSlug(rest.slice(0, -"/audit.cosm".length))
+      if (!slug) return new Response("Invalid slug", { status: 400, headers: SECURITY_HEADERS })
+      if (!env.REPORTS) return new Response("Reports storage not configured", { status: 503, headers: SECURITY_HEADERS })
+      const obj = await env.REPORTS.get(`reports/${slug}.json`)
+      if (!obj) return new Response("Report not found", { status: 404, headers: SECURITY_HEADERS })
+      const report = await obj.json<PublicScanReport>()
+      return new Response(reportToCosm(report, url.origin, slug), {
+        status: 200,
+        headers: {
+          ...SECURITY_HEADERS,
+          "content-type": "text/plain; charset=utf-8",
+          "access-control-allow-origin": "*",
+          "cache-control": "public, max-age=60"
+        }
+      })
+    }
+
     if (rest.endsWith("/shot.jpg")) {
       const slug = decodeValidatedSlug(rest.slice(0, -"/shot.jpg".length))
       if (!slug) {
